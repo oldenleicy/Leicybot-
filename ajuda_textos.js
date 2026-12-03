@@ -14,6 +14,28 @@ module.exports = {
 ⚔️ *No combate:* Os bônus de todas as suas habilidades ativas se somam contra os do adversário (chance base 50%), com teto de segurança entre 15% e 85% — treinar ajuda, mas nunca garante vitória.
 👉 *Acompanhe tudo:* Treinos em andamento e habilidades ativas (com contagem regressiva) aparecem no seu \`!gold\`.`;
 
+
+        // Figurinhas com SOM: !s/ e !s+ (e os apelidos !sticker/ e !sticker+).
+        const guiaSomProprio = `╔═══════════════════════════════════════╗
+          🔊  𝗚𝗨𝗜𝗔: !s/ / !sticker/  🔊
+╚═══════════════════════════════════════╝
+💧 *O que é?* Figurinha COM SOM usando o áudio do próprio vídeo (o WhatsApp agora aceita figurinhas que tocam som).
+🌊 *Como usar:* Responda a um vídeo curto digitando \`!s/\` (ou envie o vídeo já com essa legenda). O som do vídeo vai junto, dentro da figurinha.
+🚨 *Regras:* O vídeo pode ter até *10 segundos*. Se ele não tiver áudio, ou for só silêncio, o bot manda a figurinha normal e avisa. Para usar uma *imagem* ou escolher *outro áudio*, use \`!s+\`.
+ℹ️ *Bom saber:* O WhatsApp está liberando esse recurso aos poucos — quem ainda não atualizou pode não conseguir ouvir o som.`;
+
+        const guiaSomSeparado = `╔═══════════════════════════════════════╗
+          🔊  𝗚𝗨𝗜𝗔: !s+ / !sticker+  🔊
+╚═══════════════════════════════════════╝
+💧 *O que é?* Figurinha COM SOM em que *você escolhe o áudio*. Serve para vídeo, imagem ou até uma figurinha que já existe.
+🌊 *Como usar:*
+➔ 1️⃣ Responda a um vídeo, imagem ou figurinha com \`!s+\` (ou envie o vídeo/imagem já com essa legenda).
+➔ 2️⃣ O bot pede o áudio. Mande um áudio ou nota de voz de até 10 segundos.
+➔ 3️⃣ Pronto! Ele junta tudo numa figurinha com som.
+⏳ *Atenção:* Você tem *2 minutos* para mandar o áudio, e só o áudio de quem pediu conta. Para desistir: \`!s+ cancelar\`.
+🚨 *Limites:* O áudio é cortado em 10 segundos e o vídeo pode ter até 10 segundos (mesma regra do \`!s\`). Em grupos com o \`!antimidia\` ligado o áudio é apagado, então o comando não funciona lá.
+ℹ️ *Bom saber:* O WhatsApp está liberando esse recurso aos poucos — quem ainda não atualizou pode não conseguir ouvir o som.`;
+
         const guias = {
             // 🪙 CATEGORIA: ECONOMIA & JOGOS
             menugold: `╔═══════════════════════════════════════╗
@@ -413,18 +435,25 @@ module.exports = {
 ╚═══════════════════════════════════════╝
 💧 *O que é?* A fábrica oficial de figurinhas do grupo (atalho: \`!s\`).
 🌊 *Como funciona?* Envie uma imagem ou um vídeo curto, ou responda/marque uma mídia digitando \`!sticker\`.
-🚨 *TRAVA DE SEGURANÇA DO RAILWAY:* Para evitar lentidão e não derrubar o processador do bot, os vídeos enviados para figurinhas animadas possuem um limite rígido de **até 10 segundos**. Vídeos maiores que isso serão rejeitados automaticamente!`,
+🚨 *TRAVA DE SEGURANÇA DO RAILWAY:* Para evitar lentidão e não derrubar o processador do bot, os vídeos enviados para figurinhas animadas possuem um limite rígido de **até 10 segundos**. Vídeos maiores que isso serão rejeitados automaticamente!
+🔊 *Quer som na figurinha?* Use \`!s/\` (áudio do próprio vídeo) ou \`!s+\` (você escolhe o áudio). Veja \`!ajuda s/\` e \`!ajuda s+\`.`,
 
             s: `╔═══════════════════════════════════════╗
           🖼️  𝗚𝗨𝗜𝗔: !s  🖼️
 ╚═══════════════════════════════════════╝
-💧 *O que é?* Atalho direto e rápido para o comando \`!sticker\`.`,
+💧 *O que é?* Atalho direto e rápido para o comando \`!sticker\`.
+🔊 *Com som:* \`!s/\` usa o áudio do vídeo e \`!s+\` deixa você escolher o áudio. Veja \`!ajuda s/\` e \`!ajuda s+\`.`,
 
             's-': `╔═══════════════════════════════════════╗
           🖼️  𝗚𝗨𝗜𝗔: !s- / !sticker-  🖼️
 ╚═══════════════════════════════════════╝
 💧 *O que é?* A mesma fábrica de figurinhas, mas com legenda.
 🌊 *Como usar:* Responda uma imagem ou vídeo digitando \`!s- texto aqui\`. O texto é desenhado na própria figurinha. Sem o traço e sem texto, use só \`!s\` para a figurinha normal.`,
+
+            's/': guiaSomProprio,
+            'sticker/': guiaSomProprio,
+            's+': guiaSomSeparado,
+            'sticker+': guiaSomSeparado,
 
             attp: `╔═══════════════════════════════════════╗
           🌈  𝗚𝗨𝗜𝗔: !attp  🌈

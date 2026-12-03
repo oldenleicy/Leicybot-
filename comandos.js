@@ -265,6 +265,22 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
                 }
             }
 
+            // Figurinha com som (!s+): se a pessoa pediu um !s+ há pouco (até 2 min) e
+            // agora mandou um áudio/nota de voz, esse áudio é a segunda metade do
+            // pedido — vira figurinha com som e a mensagem para por aqui. Fica DEPOIS
+            // do antimídia de propósito: num grupo com a mídia bloqueada o áudio é
+            // apagado e não chega aqui. Sem pedido pendente, não faz nada e o fluxo
+            // segue normal (bônus diário etc.).
+            if (msg.message.audioMessage && typeof midiaModulo.tratarAudioPendente === 'function'
+                && !(db.config_bot.pausado && sender !== DONO_OFICIAL)) {
+                try {
+                    const tratouAudio = await midiaModulo.tratarAudioPendente(sock, msg);
+                    if (tratouAudio) return;
+                } catch (e) {
+                    console.error('[STICKER-SOM] Erro ao tratar o áudio pendente:', e.message || e);
+                }
+            }
+
             // v2: !30s — durante uma rodada ativa, qualquer mensagem de texto no
             // grupo pode ser um palpite da equipe que está adivinhando. Preciso
             // checar isso ANTES do resto do fluxo (bônus/anúncio), mas sem
@@ -404,7 +420,7 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
         }
 
         // MÍDIA
-        const cmdsMidia = ['menumidia', 'sticker', 's', 'sticker-', 's-', 'attp', 'copiarsticker', 'anime', 'clima', 'google', 'wikipedia', 'letra', 'qrcode', 'encurtar', 'definicao', 'frase', 'pinterest', 'wallpaper', 'play', 'video', 'tomp3', 'toaudio', 'brat', 'meme', 'emojimix', 'traduzir', 'tiktok', 'instagram', 'ocr'];
+        const cmdsMidia = ['menumidia', 'sticker', 's', 'sticker-', 's-', 'sticker/', 's/', 'sticker+', 's+', 'attp', 'copiarsticker', 'anime', 'clima', 'google', 'wikipedia', 'letra', 'qrcode', 'encurtar', 'definicao', 'frase', 'pinterest', 'wallpaper', 'play', 'video', 'tomp3', 'toaudio', 'brat', 'meme', 'emojimix', 'traduzir', 'tiktok', 'instagram', 'ocr'];
         if (cmdsMidia.includes(comandoUnico)) {
             const executarMidia = midiaModulo.midiaModulo || midiaModulo.default || midiaModulo;
             return await executarMidia(sock, msg, comandoUnico, argumentos, db, salvarDB);
