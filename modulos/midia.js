@@ -17,6 +17,15 @@ try {
 // Figurinha de vídeo com tamanho garantido (WhatsApp só abre até 500 KB).
 const { gerarFigurinhaDeVideo } = require('./stickerVideo');
 
+// Figurinha com SOM (!s/ e !s+). Se este módulo falhar ao carregar, só esses
+// dois comandos ficam indisponíveis — o resto do bot segue normal.
+let somFigurinha = null;
+try {
+    somFigurinha = require('./somFigurinha');
+} catch (e) {
+    console.error('[MIDIA] somFigurinha não carregou:', e.message);
+}
+
 let youtubedl = null;
 try {
     youtubedl = require('youtube-dl-exec');
@@ -349,13 +358,204 @@ async function criarFigurinha(sock, msg, from, legenda) {
     }
 }
 
+// ─── FIGURINHA COM SOM (!s/ e !s+) ───
+// !s/  → usa o áudio do próprio vídeo.
+// !s+  → responde a vídeo, imagem ou figurinha; o bot pede o áudio e, quando
+//        a pessoa manda, junta tudo numa figurinha com som.
+// A parte "pesada" (áudio, protobuf, envio) fica em modulos/somFigurinha.js.
+
+// Erros do somFigurinha que acontecem ANTES de qualquer envio: dá pra mandar
+// a figurinha simples no lugar. Qualquer outro erro pode ter enviado algo
+// pela metade, então não reenviamos (evita figurinha duplicada).
+const CODIGOS_ERRO_SEM_ENVIO = new Set(['SEM_AUDIO', 'AUDIO_MUDO', 'SEM_OPUS', 'AUDIO_INVALIDO', 'WEBP_INVALIDO', 'FFMPEG']);
+const LIMITE_AUDIO_BAIXADO_BYTES = 25 * 1024 * 1024;
+
+// Quem pediu. Tira o sufixo de dispositivo (":12@") pra a mesma pessoa ser
+// sempre reconhecida entre o !s+ e o áudio que ela manda depois.
+function identificarUsuario(msg) {
+    const jid = msg.key.participant || msg.key.remoteJid || '';
+    return jid.replace(/:\d+@/, '@');
+}
+
+function avisoRecursoIndisponivel(sock, from, msg) {
+    if (!Sticker) {
+        return sock.sendMessage(from, { text: "❌ O recurso de figurinhas está temporariamente indisponível (biblioteca não carregou no servidor)." }, { quoted: msg });
+    }
+    if (!somFigurinha) {
+        return sock.sendMessage(from, { text: "❌ O recurso de figurinha com som está temporariamente indisponível no servidor." }, { quoted: msg });
+    }
+    return null;
+}
+
+// Mídia (vídeo/imagem/figurinha) → WebP. Mesmo caminho do !s, sem legenda.
+async function gerarWebpDaMidia(tipo, buffer) {
+    if (tipo === 'figurinha') return { coube: true, buffer, degrau: null };
+    if (tipo === 'video') {
+        return gerarFigurinhaDeVideo({
+            Sticker, StickerTypes, bufferVideo: buffer, filtroExtra: null,
+            rodarFfmpeg, pasta: __dirname, pack: STICKER_PACK, autor: STICKER_AUTOR
+        });
+    }
+    const sticker = new Sticker(buffer, {
+        pack: STICKER_PACK,
+        author: STICKER_AUTOR,
+        type: StickerTypes.CROPPED,
+        quality: 70
+    });
+    return { coube: true, buffer: await sticker.toBuffer(), degrau: null };
+}
+
+function avisarVideoPesado(sock, from, msg, resultado) {
+    const resumo = resultado.tentativas
+        .map(t => `${t.fps}fps/${t.segundos}s/q${t.qualidade}→${Math.round(t.bytes / 1024)}KB`)
+        .join(', ');
+    console.warn(`[STICKER-SOM] Vídeo pesado demais mesmo depois de reduzir (limite 500 KB). Tentativas: ${resumo}`);
+    return sock.sendMessage(from, { text: "⚠️ Esse vídeo é pesado demais pra virar figurinha — o WhatsApp só aceita até 500 KB. Tenta um vídeo mais curto ou com menos movimento." }, { quoted: msg });
+}
+
+// Manda a figurinha com som. Se o áudio não puder ser usado (sem áudio, mudo,
+// etc.) manda a figurinha simples e explica por quê.
+async function enviarFigurinhaSomOuSimples(sock, from, msgCitar, bufferWebp, bufferAudio, limiteSegundos) {
+    try {
+        const r = await somFigurinha.enviarFigurinhaComSom({
+            sock, from, msg: msgCitar, bufferWebp, bufferAudio,
+            rodarFfmpeg, pasta: __dirname, limiteSegundos
+        });
+        if (!r.comSom) {
+            console.warn('[STICKER-SOM] modo reserva:', r.motivo);
+            await sock.sendMessage(from, { text: "⚠️ Não consegui colocar o som dentro da figurinha agora, então mandei a figurinha e o áudio separados." }, { quoted: msgCitar });
+        }
+    } catch (erro) {
+        if (erro && CODIGOS_ERRO_SEM_ENVIO.has(erro.codigo)) {
+            console.warn(`[STICKER-SOM] ${erro.codigo}: ${erro.message}`);
+            await sock.sendMessage(from, { sticker: bufferWebp }, { quoted: msgCitar });
+            await sock.sendMessage(from, { text: `⚠️ ${somFigurinha.mensagemDeErro(erro)} Mandei a figurinha sem som.` }, { quoted: msgCitar });
+        } else {
+            throw erro;
+        }
+    }
+}
+
+// !s/ — figurinha com o áudio do próprio vídeo.
+async function criarFigurinhaComSomProprio(sock, msg, from) {
+    const indisponivel = avisoRecursoIndisponivel(sock, from, msg);
+    if (indisponivel) return indisponivel;
+
+    const { tipoMsg, buffer, erroLimite } = await baixarMidiaDaMensagem(msg);
+    if (!tipoMsg) {
+        return sock.sendMessage(from, { text: "❌ Responda a um *vídeo* com *!s/* (ou envie o vídeo com essa legenda). O som vem do próprio vídeo. Para usar outro áudio, é *!s+*." }, { quoted: msg });
+    }
+    if (tipoMsg === 'imagem') {
+        return sock.sendMessage(from, { text: "❌ Imagem não tem áudio. Use *!s+* para escolher o áudio que vai na figurinha." }, { quoted: msg });
+    }
+    if (erroLimite) {
+        return sock.sendMessage(from, { text: "⚠️ O vídeo pode ter no máximo 10 segundos para virar figurinha animada." }, { quoted: msg });
+    }
+
+    await sock.sendMessage(from, { text: "⏳ Processando sua figurinha com som..." }, { quoted: msg });
+    try {
+        const resultado = await gerarWebpDaMidia('video', buffer);
+        if (!resultado.coube) return avisarVideoPesado(sock, from, msg, resultado);
+
+        // O áudio é cortado com a duração REAL da figurinha, pra ficarem sincronizados.
+        const info = somFigurinha.lerInfoWebp(resultado.buffer);
+        const limite = info.duracao > 0 ? info.duracao : resultado.degrau.segundos;
+        await enviarFigurinhaSomOuSimples(sock, from, msg, resultado.buffer, buffer, limite);
+    } catch (erro) {
+        console.error('[STICKER-SOM] Erro no !s/:', erro.message || erro);
+        await sock.sendMessage(from, { text: "❌ Falha ao criar a figurinha com som." }, { quoted: msg });
+    }
+}
+
+// !s+ — passo 1: guarda a mídia e pede o áudio.
+async function iniciarFigurinhaComSomSeparado(sock, msg, from, busca) {
+    const indisponivel = avisoRecursoIndisponivel(sock, from, msg);
+    if (indisponivel) return indisponivel;
+
+    const usuario = identificarUsuario(msg);
+
+    if (/^cancelar$/i.test(busca)) {
+        const tinha = somFigurinha.cancelarPendencia(from, usuario);
+        return sock.sendMessage(from, { text: tinha ? "🛑 Certo, cancelei. Nenhuma figurinha foi criada." : "ℹ️ Você não tem nenhuma figurinha com som esperando áudio." }, { quoted: msg });
+    }
+
+    const ctx = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+    if (ctx?.audioMessage) {
+        return sock.sendMessage(from, { text: "❌ Responda a um *vídeo, imagem ou figurinha* com *!s+*. O áudio você manda logo depois." }, { quoted: msg });
+    }
+
+    let tipo = null, buffer = null;
+    const midia = await baixarMidiaDaMensagem(msg);
+    if (midia.tipoMsg) {
+        if (midia.erroLimite) {
+            return sock.sendMessage(from, { text: "⚠️ O vídeo pode ter no máximo 10 segundos para virar figurinha animada." }, { quoted: msg });
+        }
+        tipo = midia.tipoMsg;
+        buffer = midia.buffer;
+    } else {
+        const figurinha = await baixarFigurinhaRespondida(msg);
+        if (figurinha) {
+            if (!somFigurinha.lerInfoWebp(figurinha).valido) {
+                return sock.sendMessage(from, { text: "❌ Não consegui ler essa figurinha." }, { quoted: msg });
+            }
+            tipo = 'figurinha';
+            buffer = figurinha;
+        }
+    }
+
+    if (!tipo) {
+        return sock.sendMessage(from, { text: "❌ Responda a um *vídeo, imagem ou figurinha* com *!s+* (ou envie o vídeo/imagem com essa legenda). Depois é só mandar o áudio." }, { quoted: msg });
+    }
+
+    somFigurinha.registrarPendencia(from, usuario, { tipo, buffer, msgOrigem: msg });
+    await sock.sendMessage(from, { text: "🔊 Agora me envie o *áudio* (ou uma nota de voz) de até 10 segundos que vai dentro da figurinha. Estou esperando por 2 minutos.\nPara desistir: *!s+ cancelar*" }, { quoted: msg });
+}
+
+// !s+ — passo 2: chamado pelo comandos.js quando chega uma mensagem de áudio.
+// Devolve true se o áudio era a resposta de um !s+ (e já foi tratado).
+async function tratarAudioPendente(sock, msg) {
+    if (!somFigurinha || !Sticker) return false;
+    const audioMsg = msg.message?.audioMessage;
+    if (!audioMsg || msg.key.fromMe) return false;
+
+    const from = msg.key.remoteJid;
+    const pendencia = somFigurinha.consumirPendencia(from, identificarUsuario(msg));
+    if (!pendencia) return false;
+
+    const msgCitar = pendencia.msgOrigem || msg;
+    if (Number(audioMsg.fileLength) > LIMITE_AUDIO_BAIXADO_BYTES) {
+        await sock.sendMessage(from, { text: "⚠️ Esse áudio é grande demais. Mande um de até 10 segundos e use *!s+* de novo." }, { quoted: msg });
+        return true;
+    }
+
+    await sock.sendMessage(from, { text: "⏳ Processando sua figurinha com som..." }, { quoted: msg });
+    try {
+        const streamAudio = await downloadContentFromMessage(audioMsg, 'audio');
+        let bufferAudio = Buffer.from([]);
+        for await (const pedaco of streamAudio) {
+            bufferAudio = Buffer.concat([bufferAudio, pedaco]);
+        }
+
+        const resultado = await gerarWebpDaMidia(pendencia.tipo, pendencia.buffer);
+        if (!resultado.coube) {
+            await avisarVideoPesado(sock, from, msgCitar, resultado);
+            return true;
+        }
+        await enviarFigurinhaSomOuSimples(sock, from, msgCitar, resultado.buffer, bufferAudio, somFigurinha.LIMITE_AUDIO_SEGUNDOS);
+    } catch (erro) {
+        console.error('[STICKER-SOM] Erro no !s+:', erro.message || erro);
+        await sock.sendMessage(from, { text: "❌ Falha ao criar a figurinha com som." }, { quoted: msg });
+    }
+    return true;
+}
+
 module.exports = async (sock, msg, comando, args) => {
     const from = msg.key.remoteJid;
     const busca = args.join(" ").trim();
 
     switch (comando) {
         case 'menumidia':
-            const menuMidiaTxt = `░▒▓█████████████████████████████████████▓▒░\n▓██      🎵  𝗟𝗘𝗜𝗖𝗬𝗕𝗢𝗧 - 𝗠𝗜𝗗𝗜𝗔𝗦 𝗘 𝗕𝗨𝗦𝗖𝗔𝗦  🎵      ██▓\n░▒▓█████████████████████████████████████▓▒░\n 🌊 Ferramentas de conversão, downloads e motores de busca reais.\n\n ➔ *!sticker* ou *!s* - Converte imagem ou vídeo curto em figurinha.\n ➔ *!s- [legenda]* - Cria a figurinha já com um texto desenhado nela.\n ➔ *!attp [texto]* - Figurinha animada com o texto oscilando em cores.\n ➔ *!copiarsticker* - Converte figurinha estática em imagem.\n ➔ *!anime [nome]* - Busca a ficha técnica real de um anime.\n ➔ *!clima [cidade]* - Temperatura e meteorologia em tempo real.\n ➔ *!wikipedia [termo]* - Resumo enciclopédico oficial da Wikipedia.\n ➔ *!letra [artista - música]* - Procura a letra da música indicada.\n ➔ *!qrcode [texto]* - Gera uma imagem QR Code a partir de um texto.\n ➔ *!encurtar [url]* - Reduz links longos usando encurtador público.\n ➔ *!google [termo]* - Gera link direto de pesquisa.\n ➔ *!frase* - Envia uma frase motivacional aleatória.\n ➔ *!definicao [palavra]* - Busca o significado no dicionário.\n ➔ *!pinterest [termo]* - Atalho para busca de imagens.\n ➔ *!wallpaper [termo]* - Link para papéis de parede baseados no termo.\n ➔ *!play [nome/link]* - Baixa áudio do YouTube.\n ➔ *!video [nome/link]* - Baixa vídeo do YouTube.\n ➔ *!tomp3* ou *!toaudio* - Extrai o áudio de um vídeo/nota de voz/figurinha respondida.\n ➔ *!brat [texto]* - Figurinha estilo capa do álbum Brat (fundo verde-limão).\n ➔ *!meme [cima] | [baixo]* - Escreve texto em cima/embaixo da imagem respondida.\n ➔ *!emojimix [emoji1]+[emoji2]* - Mistura dois emojis num só (Emoji Kitchen).\n ➔ *!traduzir [idioma] [texto]* - Traduz um texto para o idioma indicado.\n ➔ *!tiktok [link]* - Baixa vídeo do TikTok.\n ➔ *!instagram [link]* - Baixa vídeo/reel do Instagram.\n ➔ *!ocr* - Extrai o texto de uma imagem respondida.\n░▒▓█████████████████████████████████████▓▒░`;
+            const menuMidiaTxt = `░▒▓█████████████████████████████████████▓▒░\n▓██      🎵  𝗟𝗘𝗜𝗖𝗬𝗕𝗢𝗧 - 𝗠𝗜𝗗𝗜𝗔𝗦 𝗘 𝗕𝗨𝗦𝗖𝗔𝗦  🎵      ██▓\n░▒▓█████████████████████████████████████▓▒░\n 🌊 Ferramentas de conversão, downloads e motores de busca reais.\n\n ➔ *!sticker* ou *!s* - Converte imagem ou vídeo curto em figurinha.\n ➔ *!s- [legenda]* - Cria a figurinha já com um texto desenhado nela.\n ➔ *!s/* - Figurinha COM SOM usando o áudio do próprio vídeo.\n ➔ *!s+* - Figurinha com som: responda a um vídeo, imagem ou figurinha e depois mande o áudio.\n ➔ *!attp [texto]* - Figurinha animada com o texto oscilando em cores.\n ➔ *!copiarsticker* - Converte figurinha estática em imagem.\n ➔ *!anime [nome]* - Busca a ficha técnica real de um anime.\n ➔ *!clima [cidade]* - Temperatura e meteorologia em tempo real.\n ➔ *!wikipedia [termo]* - Resumo enciclopédico oficial da Wikipedia.\n ➔ *!letra [artista - música]* - Procura a letra da música indicada.\n ➔ *!qrcode [texto]* - Gera uma imagem QR Code a partir de um texto.\n ➔ *!encurtar [url]* - Reduz links longos usando encurtador público.\n ➔ *!google [termo]* - Gera link direto de pesquisa.\n ➔ *!frase* - Envia uma frase motivacional aleatória.\n ➔ *!definicao [palavra]* - Busca o significado no dicionário.\n ➔ *!pinterest [termo]* - Atalho para busca de imagens.\n ➔ *!wallpaper [termo]* - Link para papéis de parede baseados no termo.\n ➔ *!play [nome/link]* - Baixa áudio do YouTube.\n ➔ *!video [nome/link]* - Baixa vídeo do YouTube.\n ➔ *!tomp3* ou *!toaudio* - Extrai o áudio de um vídeo/nota de voz/figurinha respondida.\n ➔ *!brat [texto]* - Figurinha estilo capa do álbum Brat (fundo verde-limão).\n ➔ *!meme [cima] | [baixo]* - Escreve texto em cima/embaixo da imagem respondida.\n ➔ *!emojimix [emoji1]+[emoji2]* - Mistura dois emojis num só (Emoji Kitchen).\n ➔ *!traduzir [idioma] [texto]* - Traduz um texto para o idioma indicado.\n ➔ *!tiktok [link]* - Baixa vídeo do TikTok.\n ➔ *!instagram [link]* - Baixa vídeo/reel do Instagram.\n ➔ *!ocr* - Extrai o texto de uma imagem respondida.\n░▒▓█████████████████████████████████████▓▒░`;
             await sock.sendMessage(from, { text: menuMidiaTxt }, { quoted: msg });
             break;
 
@@ -368,6 +568,16 @@ module.exports = async (sock, msg, comando, args) => {
         case 's-':
             if (!busca) return sock.sendMessage(from, { text: "❌ Digite a legenda depois do traço. Ex: `!s- sharingam`" }, { quoted: msg });
             await criarFigurinha(sock, msg, from, busca);
+            break;
+
+        case 'sticker/':
+        case 's/':
+            await criarFigurinhaComSomProprio(sock, msg, from);
+            break;
+
+        case 'sticker+':
+        case 's+':
+            await iniciarFigurinhaComSomSeparado(sock, msg, from, busca);
             break;
 
         case 'attp':
@@ -996,3 +1206,6 @@ module.exports = async (sock, msg, comando, args) => {
             break;
     }
 };
+
+// Gancho usado pelo comandos.js: áudio recebido logo depois de um !s+.
+module.exports.tratarAudioPendente = tratarAudioPendente;

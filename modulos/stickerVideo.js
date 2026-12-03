@@ -34,8 +34,12 @@ const DEGRAUS = [
  * @param {string}   p.pasta          pasta pros arquivos temporários
  * @param {string}   p.pack           nome do pacote da figurinha
  * @param {string}   p.autor          autor da figurinha
- * @returns {Promise<{coube: boolean, buffer: Buffer|null, tentativas: Array}>}
+ * @returns {Promise<{coube: boolean, buffer: Buffer|null, tentativas: Array, degrau: object|null}>}
  *   `tentativas` lista { fps, segundos, qualidade, bytes } de cada degrau tentado.
+ *   `degrau` é o degrau que coube ({ fps, segundos, qualidade }) ou null se nenhum
+ *   coube. Os comandos de figurinha com som (!s/ e !s+) usam `degrau.segundos`
+ *   como teto pro corte do áudio (o corte exato sai da duração real do WebP,
+ *   ver lerInfoWebp em modulos/somFigurinha.js).
  */
 async function gerarFigurinhaDeVideo({
     Sticker, StickerTypes, bufferVideo, filtroExtra = null, rodarFfmpeg, pasta, pack, autor,
@@ -62,7 +66,7 @@ async function gerarFigurinhaDeVideo({
             await rodarFfmpeg([
                 '-y', '-i', entrada,
                 '-t', String(degrau.segundos),
-                '-an',
+                '-an', // WebP não carrega áudio; o som (!s/ e !s+) vai à parte (modulos/somFigurinha.js)
                 '-vf', filtro,
                 saida
             ]);
@@ -77,11 +81,11 @@ async function gerarFigurinhaDeVideo({
             tentativas.push({ ...degrau, bytes: bufferFigurinha.length });
 
             if (bufferFigurinha.length <= limiteBytes) {
-                return { coube: true, buffer: bufferFigurinha, tentativas };
+                return { coube: true, buffer: bufferFigurinha, tentativas, degrau };
             }
         }
 
-        return { coube: false, buffer: null, tentativas };
+        return { coube: false, buffer: null, tentativas, degrau: null };
     } finally {
         for (const arquivo of temporarios) {
             try { if (fs.existsSync(arquivo)) fs.unlinkSync(arquivo); } catch (_) { /* segue */ }
