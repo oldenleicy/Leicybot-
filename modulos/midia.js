@@ -508,7 +508,7 @@ async function iniciarFigurinhaComSomSeparado(sock, msg, from, busca) {
     }
 
     somFigurinha.registrarPendencia(from, usuario, { tipo, buffer, msgOrigem: msg });
-    await sock.sendMessage(from, { text: "🔊 Agora me envie o *áudio* (ou uma nota de voz) de até 10 segundos que vai dentro da figurinha. Estou esperando por 2 minutos.\nPara desistir: *!s+ cancelar*" }, { quoted: msg });
+    await sock.sendMessage(from, { text: "🔊 Agora me envie o *áudio* (ou uma nota de voz) de até 10 segundos que vai dentro da figurinha. Estou esperando por 2 minutos.\nSe a figurinha for animada, o som começa junto com a imagem e é ajustado à duração dela, pra ficarem sincronizados.\nPara desistir: *!s+ cancelar*" }, { quoted: msg });
 }
 
 // !s+ — passo 2: chamado pelo comandos.js quando chega uma mensagem de áudio.

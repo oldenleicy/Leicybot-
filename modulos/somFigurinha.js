@@ -25,6 +25,7 @@
 // Variáveis de ambiente (opcionais, pra ajustar sem mexer no código):
 //   SOM_FIG_SIDECAR=0     não envia o streamingSidecar do áudio
 //   SOM_FIG_MINIATURA=0   não envia a miniatura PNG da figurinha
+//   SOM_FIG_AJUSTE=livre  não ajusta o áudio à duração da animação (usa o áudio como veio, até 10 s)
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -46,6 +47,11 @@ const MIME_AUDIO = 'audio/ogg; codecs=opus';
 const CAMPO_ENVELOPE_SOM = 134;
 const USAR_SIDECAR = process.env.SOM_FIG_SIDECAR !== '0';
 const USAR_MINIATURA = process.env.SOM_FIG_MINIATURA !== '0';
+// Com animação, o áudio é ajustado à duração dela (corta/completa com silêncio) pra
+// som e imagem recomeçarem juntos a cada repetição. SOM_FIG_AJUSTE=livre desliga.
+const AJUSTAR_AO_WEBP = process.env.SOM_FIG_AJUSTE !== 'livre';
+// Fade só pra não estalar no corte e na repetição (curto de propósito: não "come" o som).
+const FADE_SEGUNDOS = 0.008;
 
 function criarErro(codigo, mensagem) {
     const erro = new Error(mensagem);
@@ -121,19 +127,28 @@ function limparArquivos(lista) {
 
 /**
  * Converte QUALQUER áudio/vídeo para Ogg/Opus mono 48 kHz (o formato das
- * mensagens de voz, que toca em todos os aparelhos), cortado em `limiteSegundos`.
- * Aplica um fade curtinho no começo e no fim pra não estalar quando a
- * figurinha repete.
+ * mensagens de voz, que toca em todos os aparelhos) já ALINHADO com a imagem:
+ *
+ *  - COMEÇO: o som entra no mesmo instante em que a imagem começa. Em vídeo de
+ *    celular a faixa de áudio costuma começar alguns milissegundos (às vezes
+ *    centenas) depois do primeiro quadro; o ffmpeg só respeita esse atraso se
+ *    mandarmos (aresample=async=1:first_pts=0). Sem isso o som sai ADIANTADO.
+ *  - FIM: com `duracaoAlvo` o áudio sai com EXATAMENTE essa duração: corta se for
+ *    maior e completa com silêncio se for menor. Passe a duração da animação
+ *    pra o som e a figurinha recomeçarem juntos a cada repetição.
+ *  - Fades de 8 ms nas pontas, só pra não estalar no corte e na repetição.
  *
  * @param {object} p
  * @param {Buffer}   p.bufferAudio       áudio, nota de voz ou vídeo (usa a faixa de áudio)
- * @param {number}   [p.limiteSegundos]  padrão 10 (máximo aceito pelo WhatsApp)
+ * @param {number}   [p.duracaoAlvo]     duração EXATA desejada em segundos (até 10). Sem
+ *                                       ele, usa o áudio como veio, cortado em `limiteSegundos`.
+ * @param {number}   [p.limiteSegundos]  corte quando não há `duracaoAlvo` (padrão 10)
  * @param {Function} p.rodarFfmpeg       (argumentos) => Promise, o mesmo do midia.js
  * @param {string}   [p.pasta]           pasta pros temporários
- * @returns {Promise<{buffer:Buffer, segundos:number, segundosInteiros:number}>}
+ * @returns {Promise<{buffer:Buffer, segundos:number, segundosInteiros:number, alvo:number|null}>}
  * @throws erro com `.codigo`: SEM_AUDIO | AUDIO_MUDO | SEM_OPUS | AUDIO_INVALIDO | FFMPEG
  */
-async function prepararAudio({ bufferAudio, limiteSegundos = LIMITE_AUDIO_SEGUNDOS, rodarFfmpeg, pasta = os.tmpdir() }) {
+async function prepararAudio({ bufferAudio, limiteSegundos = LIMITE_AUDIO_SEGUNDOS, duracaoAlvo = null, rodarFfmpeg, pasta = os.tmpdir() }) {
     if (!Buffer.isBuffer(bufferAudio) || bufferAudio.length === 0) {
         throw criarErro('AUDIO_INVALIDO', 'Áudio vazio.');
     }
@@ -141,12 +156,24 @@ async function prepararAudio({ bufferAudio, limiteSegundos = LIMITE_AUDIO_SEGUND
         throw criarErro('FFMPEG', 'rodarFfmpeg não foi informado.');
     }
 
-    const limite = Math.min(LIMITE_AUDIO_SEGUNDOS, Math.max(1, Number(limiteSegundos) || LIMITE_AUDIO_SEGUNDOS));
+    const alvo = Number(duracaoAlvo) > 0
+        ? Math.min(LIMITE_AUDIO_SEGUNDOS, Math.max(0.2, Number(duracaoAlvo)))
+        : null;
+    const limite = alvo || Math.min(LIMITE_AUDIO_SEGUNDOS, Math.max(1, Number(limiteSegundos) || LIMITE_AUDIO_SEGUNDOS));
     const sufixo = `${Date.now()}_${Math.random().toString(36).slice(2)}`;
     const entrada = path.join(pasta, `somfig_in_${sufixo}.bin`);
     const saida = path.join(pasta, `somfig_out_${sufixo}.ogg`);
     const pcm = path.join(pasta, `somfig_pcm_${sufixo}.raw`);
     const temporarios = [entrada, saida, pcm];
+
+    // Preenche com silêncio (ou apara) a diferença entre o começo do áudio e o
+    // começo da imagem — é isto que mantém o som no tempo certo.
+    const alinharComeco = 'aresample=async=1:first_pts=0';
+    const filtro = alvo
+        ? `${alinharComeco},apad=whole_dur=${alvo.toFixed(3)},atrim=end=${alvo.toFixed(3)},`
+            + `afade=t=in:d=${FADE_SEGUNDOS},afade=t=out:st=${Math.max(0, alvo - FADE_SEGUNDOS).toFixed(3)}:d=${FADE_SEGUNDOS}`
+        // duração desconhecida: areverse só pra aplicar o fade no fim sem saber onde ele cai
+        : `${alinharComeco},afade=t=in:d=${FADE_SEGUNDOS},areverse,afade=t=in:d=${FADE_SEGUNDOS},areverse`;
 
     try {
         fs.writeFileSync(entrada, bufferAudio);
@@ -154,12 +181,11 @@ async function prepararAudio({ bufferAudio, limiteSegundos = LIMITE_AUDIO_SEGUND
         try {
             await rodarFfmpeg([
                 '-y',
-                '-t', String(limite),             // ANTES do -i: só lê os primeiros segundos
+                '-t', String(alvo ? alvo + 1 : limite), // ANTES do -i: só lê o começo (alvo + 1 s de folga)
                 '-i', entrada,
-                '-map', '0:a:0',                  // erro claro se não houver faixa de áudio
-                // fade-in 20 ms + fade-out 120 ms (areverse inverte só pra
-                // aplicar o fade no fim sem precisar saber a duração antes)
-                '-af', 'afade=t=in:d=0.02,areverse,afade=t=in:d=0.12,areverse',
+                '-map', '0:a:0',                        // erro claro se não houver faixa de áudio
+                '-af', filtro,
+                ...(alvo ? ['-t', alvo.toFixed(3)] : []), // saída com a duração exata
                 '-ac', '1', '-ar', '48000',
                 '-c:a', 'libopus', '-b:a', '32k',
                 '-map_metadata', '-1',
@@ -202,8 +228,8 @@ async function prepararAudio({ bufferAudio, limiteSegundos = LIMITE_AUDIO_SEGUND
             console.warn(`${LOG} não consegui checar se o áudio é mudo:`, e && e.message);
         }
 
-        const segundos = Math.min(duracaoOgg(buffer) || limite, limite);
-        return { buffer, segundos, segundosInteiros: Math.max(1, Math.round(segundos)) };
+        const segundos = Math.min(duracaoOgg(buffer) || limite, limite + 0.05);
+        return { buffer, segundos, segundosInteiros: Math.max(1, Math.round(segundos)), alvo };
     } finally {
         limparArquivos(temporarios);
     }
@@ -450,7 +476,9 @@ async function gerarMiniatura(bufferWebp) {
  * @param {Buffer}   p.bufferAudio   áudio, nota de voz OU vídeo (usa a faixa de áudio)
  * @param {Function} p.rodarFfmpeg   o mesmo rodarFfmpeg do midia.js
  * @param {string}   [p.pasta]       pasta dos temporários
- * @param {number}   [p.limiteSegundos] corte do áudio (padrão 10)
+ * @param {number}   [p.limiteSegundos] corte do áudio quando a figurinha NÃO é animada (padrão 10)
+ * @param {boolean}  [p.ajustarAoWebp]  figurinha animada: o áudio sai com a MESMA duração da animação
+ *                                      (corta ou completa com silêncio) e começa junto com ela (padrão true)
  * @param {boolean}  [p.citar]       responde citando `msg` (padrão true)
  * @param {boolean}  [p.fallbackSeparado] se o som não puder ir junto, manda o áudio à parte (padrão true)
  * @returns {Promise<{comSom:boolean, segundos:number, motivo?:string}>}
@@ -458,15 +486,29 @@ async function gerarMiniatura(bufferWebp) {
  */
 async function enviarFigurinhaComSom({
     sock, from, msg = null, bufferWebp, bufferAudio, rodarFfmpeg, pasta,
-    limiteSegundos = LIMITE_AUDIO_SEGUNDOS, citar = true, fallbackSeparado = true
+    limiteSegundos = LIMITE_AUDIO_SEGUNDOS, ajustarAoWebp = true, citar = true, fallbackSeparado = true
 }) {
-    if (!lerInfoWebp(bufferWebp).valido) {
+    const infoWebp = lerInfoWebp(bufferWebp);
+    if (!infoWebp.valido) {
         throw criarErro('WEBP_INVALIDO', 'A figurinha não é um WebP válido.');
     }
     const opcoes = citar && msg ? { quoted: msg } : {};
 
     // 1) Prepara o áudio (se falhar aqui, não enviamos nada e o chamador avisa).
-    const audio = await prepararAudio({ bufferAudio, limiteSegundos, rodarFfmpeg, pasta });
+    //    Figurinha animada: o áudio é alinhado ao 1º quadro e tem EXATAMENTE a duração
+    //    da animação — assim som e imagem começam, terminam e repetem juntos.
+    const duracaoAlvo = AJUSTAR_AO_WEBP && ajustarAoWebp && infoWebp.animado && infoWebp.duracao > 0
+        ? infoWebp.duracao
+        : null;
+    const audio = await prepararAudio({ bufferAudio, limiteSegundos, duracaoAlvo, rodarFfmpeg, pasta });
+    if (duracaoAlvo) {
+        const alvoUsado = Math.min(duracaoAlvo, LIMITE_AUDIO_SEGUNDOS);
+        const diferencaMs = Math.round((audio.segundos - alvoUsado) * 1000);
+        console.log(`${LOG} sincronia: animação ${infoWebp.duracao.toFixed(2)} s | áudio ${audio.segundos.toFixed(2)} s (diferença ${diferencaMs} ms)`);
+        if (Math.abs(diferencaMs) > 60) {
+            console.warn(`${LOG} ⚠ áudio e animação com durações diferentes (${diferencaMs} ms) — a sincronia pode ficar fora`);
+        }
+    }
 
     // 2) Modo reserva: figurinha normal + áudio separado.
     const enviarReserva = async (motivo) => {
@@ -548,7 +590,7 @@ async function enviarFigurinhaComSom({
     } catch (e) {
         return enviarReserva(`envio falhou: ${e.message}`);
     }
-    return { comSom: true, segundos: audio.segundos };
+    return { comSom: true, segundos: audio.segundos, animacao: infoWebp.animado ? infoWebp.duracao : 0 };
 }
 
 /** Texto amigável pra cada erro de prepararAudio (pra o midia.js responder no chat). */
