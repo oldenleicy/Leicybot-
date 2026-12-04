@@ -16,9 +16,17 @@
 // simplesmente devolvem null direto, sem tentar chamar nada.
 
 const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODELO = process.env.GROQ_MODELO || 'llama-3.3-70b-versatile';
+// O antigo 'llama-3.3-70b-versatile' foi desligado pela Groq no plano
+// grátis em 16/08/2026 (toda chamada passou a dar erro). O substituto
+// recomendado é o gpt-oss. Dá pra trocar sem mexer no código com a
+// variável de ambiente GROQ_MODELO.
+const GROQ_MODELO = process.env.GROQ_MODELO || 'openai/gpt-oss-20b';
 const TIMEOUT_GROQ_MS = 8000;
-const MAX_TOKENS_DICA = 60; // dica precisa ser curta — isso também segura o tempo de resposta
+// O gpt-oss "pensa" antes de responder e esse raciocínio gasta tokens do
+// mesmo limite — com só 60 tokens a resposta vinha vazia. O tamanho da dica
+// continua curto por causa do prompt (1-2 frases), não deste limite.
+const MAX_TOKENS_DICA = 400;
+const EH_MODELO_RACIOCINIO = GROQ_MODELO.startsWith('openai/gpt-oss');
 
 // Define o "personagem" da IA nas duas tarefas que ela pode fazer. Fica
 // tudo em um system prompt só, reforçando o limite (nunca dizer a
@@ -48,9 +56,19 @@ function vazouAPalavra(respostaIA, palavraSecreta) {
     return respostaNorm.includes(palavraNorm);
 }
 
+let avisouSemChave = false;
+
 async function chamarGroq(mensagens) {
     const apiKey = process.env.GROQ_API_KEY;
-    if (!apiKey) return null; // IA não configurada — quem chamou usa a dica de reserva
+    if (!apiKey) {
+        // Antes isto era silencioso e parecia que "a IA não responde".
+        // Avisa uma vez só por arranque, pra não virar spam de TXT.
+        if (!avisouSemChave) {
+            avisouSemChave = true;
+            console.error('[GROQ] Variável GROQ_API_KEY não configurada no servidor — usando dica de reserva.');
+        }
+        return null;
+    }
 
     const controlador = new AbortController();
     const timeoutId = setTimeout(() => controlador.abort(), TIMEOUT_GROQ_MS);
@@ -65,14 +83,16 @@ async function chamarGroq(mensagens) {
             body: JSON.stringify({
                 model: GROQ_MODELO,
                 messages: mensagens,
-                max_tokens: MAX_TOKENS_DICA,
-                temperature: 0.9 // um pouco de variedade nas frases, sem enlouquecer
+                max_completion_tokens: MAX_TOKENS_DICA,
+                temperature: 0.9, // um pouco de variedade nas frases, sem enlouquecer
+                // Raciocínio curto (mais rápido) e fora da resposta.
+                ...(EH_MODELO_RACIOCINIO ? { reasoning_effort: 'low', include_reasoning: false } : {})
             }),
             signal: controlador.signal
         });
 
         if (!resposta.ok) {
-            console.error(`[GROQ] Resposta com erro (status ${resposta.status}):`, await resposta.text().catch(() => ''));
+            console.error(`[GROQ] Resposta com erro (status ${resposta.status}, modelo ${GROQ_MODELO}):`, await resposta.text().catch(() => ''));
             return null;
         }
 
