@@ -14,6 +14,7 @@ const diversaoModulo = require('./modulos/diversao');
 const midiaModulo = require('./modulos/midia');
 const outrosModulo = require('./modulos/outros');
 const jogosModulo = require('./modulos/jogos');
+const rpgModulo = require('./modulos/rpg');
 
 const DONO_OFICIAL = '258877080511@s.whatsapp.net';
 
@@ -281,6 +282,13 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
                 }
             }
 
+            // RPG: respostas do cadastro (nome, idade, sexo). Só "consome" a mensagem de
+            // quem está no meio de um cadastro; para todo o resto devolve false na hora.
+            if (isGroup && !(db.config_bot.pausado && sender !== DONO_OFICIAL)) {
+                const tratouRpg = await rpgModulo.tratarRespostaCadastro(sock, msg, db, salvarDB, from, sender, corpoMensagem);
+                if (tratouRpg) return;
+            }
+
             // v2: !30s — durante uma rodada ativa, qualquer mensagem de texto no
             // grupo pode ser um palpite da equipe que está adivinhando. Preciso
             // checar isso ANTES do resto do fluxo (bônus/anúncio), mas sem
@@ -365,7 +373,7 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
                 }
                 if (!fonteFoto) fonteFoto = { url: "https://i.imgur.com/Kdf946S.png" };
             }
-            const textoMenuGeral = `░▒▓█████████████████████████████████████▓▒░\n▓██          🌊  𝗟𝗘𝗜𝗖𝗬𝗕𝗢𝗧 - 𝗠𝗘𝗡𝗨  💧         ██▓\n░▒▓█████████████████████████████████████▓▒░\n🤖 Olá! Eu sou o Leicybot. Escolha uma das centrais de comando abaixo:\n\n🪙 *!menugold* ➔ Painel de Economia Reais, Cassino e Jogos.\n🛡️ *!menuadm* ➔ Ferramentas de Moderação e Defesa.\n🎮 *!menujogos* ➔ Jogos Sociais e Entretenimento.\n🎵 *!menumidia* ➔ Criação de Figurinhas e Letras.\n📊 *!menuoutros* ➔ Perfil Customizado e Status.\n👑 *!menudono* ➔ Títulos Especiais e Configurações de Elite.\n\n📖 *💡 DICA:* Ficou com dúvidas? Digite: *!ajuda [comando]*\n░▒▓█████████████████████████████████████▓▒░`;
+            const textoMenuGeral = `░▒▓█████████████████████████████████████▓▒░\n▓██          🌊  𝗟𝗘𝗜𝗖𝗬𝗕𝗢𝗧 - 𝗠𝗘𝗡𝗨  💧         ██▓\n░▒▓█████████████████████████████████████▓▒░\n🤖 Olá! Eu sou o Leicybot. Escolha uma das centrais de comando abaixo:\n\n🪙 *!menugold* ➔ Painel de Economia Reais, Cassino e Jogos.\n🛡️ *!menuadm* ➔ Ferramentas de Moderação e Defesa.\n🎮 *!menujogos* ➔ Jogos Sociais e Entretenimento.\n🐉 *!menurpg* ➔ Modo RPG: universos, personagens e duelos.\n🎵 *!menumidia* ➔ Criação de Figurinhas e Letras.\n📊 *!menuoutros* ➔ Perfil Customizado e Status.\n👑 *!menudono* ➔ Títulos Especiais e Configurações de Elite.\n\n📖 *💡 DICA:* Ficou com dúvidas? Digite: *!ajuda [comando]*\n░▒▓█████████████████████████████████████▓▒░`;
 
             try {
                 return await sock.sendMessage(from, { image: fonteFoto, caption: textoMenuGeral }, { quoted: msg });
@@ -431,6 +439,13 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
         if (cmdsOutros.includes(comandoUnico)) {
             const executarOutros = outrosModulo.outrosModulo || outrosModulo.default || outrosModulo;
             return await executarOutros(sock, msg, comandoUnico, argumentos, db, salvarDB);
+        }
+
+        // RPG (modo RPG com universos): !universo, !rpg e !menurpg — lógica toda em modulos/rpg/
+        const cmdsRpg = ['rpg', 'universo', 'menurpg'];
+        if (cmdsRpg.includes(comandoUnico)) {
+            const executarRpg = rpgModulo.rpgModulo || rpgModulo.default || rpgModulo;
+            return await executarRpg(sock, msg, comandoUnico, argumentos, db, salvarDB, possuiPermissaoComando);
         }
 
         // DONO ('ligar' adicionado como par do '!desligar'; v2: + ping, backup, listagrupos, estatisticas)
