@@ -1,0 +1,489 @@
+// modulos/rpg/progressao.js
+// Motor de progressão do RPG: dedicação, digestão, instabilidade, e os
+// subcomandos !rpg caminho / treinar / avancar.
+//
+// Tudo é DETERMINÍSTICO (sem sorte) e lazy (calculado por timestamps, sem cron).
+//
+//  • Dedicação  — pontos ganhos ao agir, com teto diário e bônus por dias seguidos.
+//                 Cada patamar exige uma dedicação acumulada mínima.
+//  • Digestão   — (personagem.maestria, 0-100) sobe ao "atuar" o papel do caminho.
+//                 Sem digestão completa não se avança normalmente.
+//  • Instabilidade — consequência de avançar sem digerir (avancar forcar). Passa
+//                 com o tempo; ao estourar 100 o personagem perde o controle por 12 h.
+//
+// Contrato com o index.js: executar(ctx, sub, args). Funções exportadas no fim
+// (registrarDedicacao, adicionarDigestao, rendimento, semControle...) são para as
+// próximas entregas (missões, exploração, duelos) usarem os mesmos limites.
+//
+// Hoje só o universo 1 tem caminhos/poções (dados/lotm_*.js). Nos universos 2 e 3,
+// !rpg treinar já funciona para atributos e dedicação; caminho/avancar/atuação
+// chegam junto com o conteúdo de cada um.
+
+const Universos = require('./universos');
+const Jogador = require('./jogador');
+
+const CONFIG = {
+    treino: { cooldown_min: 15, custo: { vit: 10, esp: 10 }, ded_base: 10, xp: 10 },
+    atuacao: { custo: { esp: 15, san: 8 }, digestao: 6 },
+    teto_diario: 100,            // dedicação máxima por dia
+    rendimento_pos_teto: 0.25,   // depois do teto o ganho de xp/digestão cai para 25%
+    streak: { max_dias: 7, bonus_dia: 0.05 },   // +5% de dedicação por dia seguido (até +30%)
+    atributo: { custo_base: 30, custo_por_ponto: 10, teto_base: 15, teto_por_patamar: 5 },
+    instabilidade: {
+        decai_por_min: 1 / 30,   // 1 ponto a cada 30 min
+        max_reducao: 0.5,        // no máximo -50% de rendimento
+        fator_forcar: 1.2,       // penalidade = (100 - digestão) × 1,2
+        digestao_minima_forcar: 50,
+        limite: 100,
+        bloqueio_horas: 12,
+        residual: 50             // instabilidade que sobra depois de perder o controle
+    }
+};
+
+// ── Utilidades ──────────────────────────────────────────────────
+
+function diaMaputo(ts) {
+    return new Intl.DateTimeFormat('pt-PT', { timeZone: 'Africa/Maputo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ts));
+}
+
+function semAcento(texto) {
+    return String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+function fmtTempo(ms) {
+    const s = Math.ceil(ms / 1000);
+    if (s < 60) return `${s}s`;
+    const m = Math.ceil(s / 60);
+    if (m < 60) return `${m} min`;
+    const h = Math.floor(m / 60);
+    const resto = m % 60;
+    return resto ? `${h}h ${resto}min` : `${h}h`;
+}
+
+function barra(valor, maximo, tamanho = 10) {
+    const cheios = Math.max(0, Math.min(tamanho, Math.round((Number(valor) || 0) / Math.max(1, maximo) * tamanho)));
+    return '▰'.repeat(cheios) + '▱'.repeat(tamanho - cheios);
+}
+
+const arred1 = (n) => Math.round(n * 10) / 10;
+const arred2 = (n) => Math.round(n * 100) / 100;
+
+// Regras do universo (lore + poções). null = universo sem caminhos/poções ainda.
+function regrasDoUniverso(universoId) {
+    const lore = Universos.carregarDados(universoId, 'lore');
+    const pocoes = Universos.carregarDados(universoId, 'pocoes');
+    if (!lore || !Array.isArray(lore.caminhos) || !pocoes || !pocoes.formulas) return null;
+    return { lore, pocoes };
+}
+
+// ── Campos de progressão (criados na hora, compatível com personagens da Entrega 2) ──
+
+function garantirProgressao(p) {
+    if (!p.dedicacao || typeof p.dedicacao !== 'object') p.dedicacao = { pontos: 0, hoje: 0, dia: '', streak: 0 };
+    if (!p.treino || typeof p.treino !== 'object') p.treino = { proximo: 0, xp: {} };
+    if (!p.treino.xp || typeof p.treino.xp !== 'object') p.treino.xp = {};
+    if (!p.instabilidade || typeof p.instabilidade !== 'object') p.instabilidade = { valor: 0, atualizado_em: Date.now() };
+    if (typeof p.controle_perdido_ate !== 'number') p.controle_perdido_ate = 0;
+    return p;
+}
+
+// ── Dedicação ───────────────────────────────────────────────────
+
+// Vira o dia: zera a dedicação "de hoje" e atualiza a sequência de dias seguidos.
+function atualizarDia(p, agora = Date.now()) {
+    garantirProgressao(p);
+    const ded = p.dedicacao;
+    const hoje = diaMaputo(agora);
+    if (ded.dia !== hoje) {
+        const ontem = diaMaputo(agora - 24 * 60 * 60 * 1000);
+        ded.streak = ded.dia === ontem ? (ded.streak || 0) + 1 : 1;
+        ded.hoje = 0;
+        ded.dia = hoje;
+    }
+    return ded;
+}
+
+// Sequência de dias seguidos para EXIBIR (0 se a pessoa deixou de agir há mais de um dia).
+function streakAtual(p, agora = Date.now()) {
+    const ded = p && p.dedicacao;
+    if (!ded || !ded.dia) return 0;
+    if (ded.dia === diaMaputo(agora) || ded.dia === diaMaputo(agora - 24 * 60 * 60 * 1000)) return ded.streak || 0;
+    return 0;
+}
+
+function multiplicadorStreak(streak) {
+    const dias = Math.max(1, Math.min(CONFIG.streak.max_dias, streak || 1));
+    return 1 + CONFIG.streak.bonus_dia * (dias - 1);
+}
+
+// Concede dedicação respeitando o teto diário. Devolve quanto foi concedido de fato.
+function registrarDedicacao(p, pontos, agora = Date.now()) {
+    const ded = atualizarDia(p, agora);
+    const restante = Math.max(0, CONFIG.teto_diario - (ded.hoje || 0));
+    const ganho = Math.min(restante, Math.max(0, Math.round(pontos)));
+    ded.hoje = (ded.hoje || 0) + ganho;
+    ded.pontos = (ded.pontos || 0) + ganho;
+    return ganho;
+}
+
+// Rendimento do dia: 100% até o teto de dedicação, depois 25%.
+function rendimentoDiario(p, agora = Date.now()) {
+    const ded = atualizarDia(p, agora);
+    return (ded.hoje || 0) >= CONFIG.teto_diario ? CONFIG.rendimento_pos_teto : 1;
+}
+
+// ── Digestão ────────────────────────────────────────────────────
+
+// Soma digestão (0-100). Devolve quanto realmente subiu.
+function adicionarDigestao(p, valor) {
+    const antes = p.maestria || 0;
+    p.maestria = Math.min(100, arred1(antes + Math.max(0, valor)));
+    return arred1(p.maestria - antes);
+}
+
+// ── Instabilidade e perda de controle ───────────────────────────
+
+// Valor atual (com o decaimento do tempo), sem alterar o personagem.
+function instabilidadeAtual(p, agora = Date.now()) {
+    if (!p || !p.instabilidade) return 0;
+    const minutos = Math.max(0, (agora - (p.instabilidade.atualizado_em || agora)) / 60000);
+    return Math.max(0, arred2((p.instabilidade.valor || 0) - minutos * CONFIG.instabilidade.decai_por_min));
+}
+
+// Grava o decaimento no personagem.
+function sincronizarInstabilidade(p, agora = Date.now()) {
+    garantirProgressao(p);
+    p.instabilidade.valor = instabilidadeAtual(p, agora);
+    p.instabilidade.atualizado_em = agora;
+    return p.instabilidade.valor;
+}
+
+// Milissegundos que ainda faltam para recuperar o controle (0 = tudo certo).
+function semControle(p, agora = Date.now()) {
+    return Math.max(0, ((p && p.controle_perdido_ate) || 0) - agora);
+}
+
+// Fator de rendimento causado pela instabilidade (1 = sem efeito, 0,5 = pior caso).
+function rendimentoInstabilidade(p, agora = Date.now()) {
+    return 1 - Math.min(CONFIG.instabilidade.max_reducao, instabilidadeAtual(p, agora) / 200);
+}
+
+// Rendimento total de uma sessão de treino/atuação (dia × instabilidade).
+function rendimento(p, agora = Date.now()) {
+    return rendimentoDiario(p, agora) * rendimentoInstabilidade(p, agora);
+}
+
+// ── Atributos ───────────────────────────────────────────────────
+
+const custoAtributo = (valor) => CONFIG.atributo.custo_base + valor * CONFIG.atributo.custo_por_ponto;
+const tetoAtributo = (p) => CONFIG.atributo.teto_base + (p.patamar || 0) * CONFIG.atributo.teto_por_patamar;
+
+// ── Energia ─────────────────────────────────────────────────────
+
+function energiasFaltando(p, universo, custo) {
+    const faltas = [];
+    Object.keys(custo).forEach(chave => {
+        const def = universo.energias.find(e => e.chave === chave);
+        const atual = (p.energias && p.energias[chave]) || 0;
+        if (atual < custo[chave]) faltas.push(`${def.emoji} ${def.nome}: ${Math.floor(atual)}/${custo[chave]}`);
+    });
+    return faltas;
+}
+
+function gastarEnergia(p, custo) {
+    Object.keys(custo).forEach(chave => {
+        p.energias[chave] = Math.max(0, arred2((p.energias[chave] || 0) - custo[chave]));
+    });
+}
+
+function linhaEnergias(p, universo) {
+    return universo.energias
+        .map(def => `${def.emoji} ${Math.floor((p.energias && p.energias[def.chave]) || 0)}/${Jogador.maximoEnergia(p, def.chave)}`)
+        .join(' · ');
+}
+
+function avisoSemControle(p, agora) {
+    return `🌀 Você perdeu o controle e precisa de tempo para se recompor.\n⏳ Volta ao normal em *${fmtTempo(semControle(p, agora))}*.`;
+}
+
+// ── !rpg caminho ────────────────────────────────────────────────
+
+function acharCaminho(texto, caminhos) {
+    const t = semAcento(texto).replace(/^caminho\s+(do|da|de)\s+/, '').replace(/^(o|a)\s+/, '');
+    if (!t) return null;
+    if (/^\d+$/.test(t)) return caminhos[parseInt(t, 10) - 1] || null;
+    return caminhos.find(c => c.id === t || semAcento(c.nome).replace(/^caminho\s+(do|da|de)\s+/, '') === t) || null;
+}
+
+function nomeAtributo(chave) {
+    const a = Universos.ATRIBUTOS.find(x => x.chave === chave);
+    return a ? `${a.emoji} ${a.nome}` : chave;
+}
+
+async function cmdCaminho(ctx, args, regras) {
+    const { personagem: p, universo, db, salvarDB, responder } = ctx;
+    const caminhos = regras.lore.caminhos;
+
+    if (p.caminho) {
+        const atual = caminhos.find(c => c.id === p.caminho);
+        const titulo = atual && atual.sequencias[Math.min(p.patamar || 0, atual.sequencias.length - 1)];
+        return responder(`🧬 Você segue o *${atual ? atual.nome : p.caminho}*${titulo ? ` — ${Universos.rotuloPatamar(universo.id, p)}: *${titulo}*` : ''}.\n\nA escolha do caminho é definitiva. Continue sua jornada com *!rpg treinar* e *!rpg avancar*.`);
+    }
+
+    const escolhaTxt = args.filter(a => semAcento(a) !== 'confirmar').join(' ');
+    const confirmou = args.some(a => semAcento(a) === 'confirmar');
+
+    if (!escolhaTxt) {
+        let t = '🧬 *ESCOLHA O SEU CAMINHO*\n\nCada caminho é uma escada de dez degraus. Você começa na *Sequência 9*.\n';
+        caminhos.forEach((c, i) => {
+            t += `\n*${i + 1}. ${c.nome}*\n_${c.estilo}_\n➔ Sequência 9: *${c.sequencias[0]}* · Foco: ${nomeAtributo(c.atributo_principal)}\n`;
+        });
+        t += '\nPara escolher: *!rpg caminho [número ou nome]*\n⚠️ A escolha é *definitiva*.';
+        return responder(t);
+    }
+
+    const caminho = acharCaminho(escolhaTxt, caminhos);
+    if (!caminho) return responder('❓ Não encontrei esse caminho. Veja a lista com *!rpg caminho* e escolha pelo número ou pelo nome.');
+
+    if (!confirmou) {
+        return responder(`🧬 *${caminho.nome}*\n\n_${caminho.estilo}_\n\n➔ Você começa como *${caminho.sequencias[0]}* (Sequência 9)\n➔ Foco: ${nomeAtributo(caminho.atributo_principal)} (+2 de bônus)\n➔ Escada: ${caminho.sequencias.join(' → ')}\n\n⚠️ A escolha é *definitiva*. Para confirmar:\n*!rpg caminho ${caminho.id} confirmar*`);
+    }
+
+    p.caminho = caminho.id;
+    p.patamar = 0;
+    p.maestria = 0;
+    garantirProgressao(p);
+    p.atributos[caminho.atributo_principal] = (p.atributos[caminho.atributo_principal] || 0) + 2;
+    salvarDB(db);
+
+    return responder(`🧪 Você bebe a poção da *Sequência 9* — *${caminho.sequencias[0]}* — e a névoa responde.\n\n🧬 *${caminho.nome}* escolhido!\n${nomeAtributo(caminho.atributo_principal)} +2\n\nA poção ainda precisa ser *digerida*: viva o papel com *!rpg treinar atuacao*. Outros focos: *forca*, *agilidade*, *mente*, *espirito*.`);
+}
+
+// ── !rpg treinar ────────────────────────────────────────────────
+
+const FOCOS = {
+    forca: 'forca', agilidade: 'agilidade', mente: 'mente', espirito: 'espirito',
+    atuacao: 'atuacao', atuar: 'atuacao'
+};
+
+async function cmdTreinar(ctx, args, regras) {
+    const { personagem: p, universo, universoId, db, salvarDB, responder } = ctx;
+    const agora = Date.now();
+    garantirProgressao(p);
+    sincronizarInstabilidade(p, agora);
+
+    if (semControle(p, agora) > 0) return responder(avisoSemControle(p, agora));
+
+    if (p.treino.proximo > agora) {
+        return responder(`⏳ Você acabou de treinar. Descanse *${fmtTempo(p.treino.proximo - agora)}* antes da próxima sessão.`);
+    }
+
+    // foco do treino (padrão: atributo principal do caminho, ou força sem caminho)
+    let foco;
+    if (args[0]) {
+        foco = FOCOS[semAcento(args[0])];
+        if (!foco) return responder('❓ Foco inválido. Use *!rpg treinar [forca|agilidade|mente|espirito|atuacao]*.');
+    } else {
+        const caminho = regras && p.caminho && regras.lore.caminhos.find(c => c.id === p.caminho);
+        foco = caminho ? caminho.atributo_principal : 'forca';
+    }
+
+    const ehAtuacao = foco === 'atuacao';
+    let caminho = null;
+    if (ehAtuacao) {
+        if (!regras) return responder('🎭 A atuação ainda não está disponível neste universo. Treine um atributo: *!rpg treinar forca*.');
+        if (!p.caminho) return responder('🎭 Para atuar você precisa de um caminho. Veja *!rpg caminho*.');
+        caminho = regras.lore.caminhos.find(c => c.id === p.caminho);
+        if ((p.maestria || 0) >= 100) {
+            return responder('🎭 Você já *digeriu* completamente esta poção. Reúna os ingredientes e use *!rpg avancar*.');
+        }
+    } else if ((p.atributos[foco] || 0) >= tetoAtributo(p)) {
+        return responder(`💪 Seu atributo *${nomeAtributo(foco)}* já está no limite do seu patamar (${tetoAtributo(p)}). Avance de patamar para ir além.`);
+    }
+
+    const custo = ehAtuacao ? CONFIG.atuacao.custo : CONFIG.treino.custo;
+    const faltas = energiasFaltando(p, universo, custo);
+    if (faltas.length) {
+        return responder(`😮‍💨 Você não tem energia para isso agora.\n${faltas.join('\n')}\n\nDescanse um pouco — as energias voltam com o tempo.`);
+    }
+
+    // ── aplica a sessão ──
+    gastarEnergia(p, custo);
+    const rendDia = rendimentoDiario(p, agora);                // 1 até o teto de dedicação, 0,25 depois
+    const rendInst = rendimentoInstabilidade(p, agora);        // 1 sem instabilidade, até 0,5
+    const rend = rendDia * rendInst;
+    const ded = atualizarDia(p, agora);
+    const mult = multiplicadorStreak(ded.streak);
+    const ganhoDed = registrarDedicacao(p, CONFIG.treino.ded_base * mult, agora);
+    p.treino.proximo = agora + CONFIG.treino.cooldown_min * 60 * 1000;
+
+    let corpo;
+    if (ehAtuacao) {
+        const subiu = adicionarDigestao(p, CONFIG.atuacao.digestao * rend);
+        const papel = regras.pocoes.papeis && regras.pocoes.papeis[p.caminho];
+        const titulo = caminho.sequencias[Math.min(p.patamar || 0, caminho.sequencias.length - 1)];
+        corpo = `🎭 *ATUAÇÃO — ${titulo}*\n${papel ? `_${papel}_\n` : ''}\n➔ 🧪 Digestão: ${barra(p.maestria, 100)} *${p.maestria}%* (+${subiu})`;
+        if (p.maestria >= 100) corpo += '\n✨ *Digestão completa!* Agora é só reunir os ingredientes: *!rpg avancar*.';
+    } else {
+        const xpGanho = Math.round(CONFIG.treino.xp * rend);
+        p.treino.xp[foco] = (p.treino.xp[foco] || 0) + xpGanho;
+        const subidas = [];
+        while (p.atributos[foco] < tetoAtributo(p) && p.treino.xp[foco] >= custoAtributo(p.atributos[foco])) {
+            p.treino.xp[foco] -= custoAtributo(p.atributos[foco]);
+            p.atributos[foco] += 1;
+            subidas.push(p.atributos[foco]);
+        }
+        const at = Universos.ATRIBUTOS.find(a => a.chave === foco);
+        corpo = `🏋️ *TREINO — ${at.emoji} ${at.nome}*\n\n`;
+        if (subidas.length) {
+            corpo += `⬆️ *${at.nome} subiu para ${p.atributos[foco]}!*`;
+        } else {
+            corpo += `➔ ${at.nome}: ${p.treino.xp[foco]}/${custoAtributo(p.atributos[foco])} XP (+${xpGanho})`;
+        }
+    }
+
+    corpo += `\n➔ 🔥 Dedicação: +${ganhoDed} (*${ded.hoje}/${CONFIG.teto_diario}* hoje)${ded.streak > 1 ? ` · ${ded.streak} dias seguidos` : ''}`;
+    if (rend < 1) {
+        const motivos = [];
+        if (rendDia < 1) motivos.push('limite diário de dedicação');
+        if (rendInst < 1) motivos.push('instabilidade');
+        corpo += `\n😮‍💨 Rendimento reduzido (${Math.round(rend * 100)}%)${motivos.length ? ': ' + motivos.join(' e ') : ''}.`;
+    }
+    corpo += `\n\n${linhaEnergias(p, universo)}\n⏳ Próxima sessão em ${CONFIG.treino.cooldown_min} min.`;
+
+    salvarDB(db);
+    return responder(corpo);
+}
+
+// ── !rpg avancar ────────────────────────────────────────────────
+
+function nomeIngrediente(regras, id) {
+    const ing = regras.pocoes.ingredientes[id];
+    return ing ? ing.nome : id;
+}
+
+function consumirIngredientes(p, formula) {
+    formula.ingredientes.forEach(i => {
+        p.inventario[i.id] = (p.inventario[i.id] || 0) - i.qtd;
+        if (p.inventario[i.id] <= 0) delete p.inventario[i.id];
+    });
+}
+
+// Sobe um degrau: gasta a poção, zera a digestão e dá +1 no atributo principal.
+function aplicarAvanco(p, formula, caminho) {
+    consumirIngredientes(p, formula);
+    p.patamar = (p.patamar || 0) + 1;
+    p.maestria = 0;
+    p.atributos[caminho.atributo_principal] = (p.atributos[caminho.atributo_principal] || 0) + 1;
+}
+
+async function cmdAvancar(ctx, args, regras) {
+    const { personagem: p, universo, universoId, db, salvarDB, responder } = ctx;
+    const agora = Date.now();
+    garantirProgressao(p);
+    sincronizarInstabilidade(p, agora);
+
+    if (!p.caminho) return responder('🧬 Você ainda não escolheu um caminho. Veja *!rpg caminho*.');
+    if (semControle(p, agora) > 0) return responder(avisoSemControle(p, agora));
+
+    const caminho = regras.lore.caminhos.find(c => c.id === p.caminho);
+    const maxP = regras.pocoes.max_patamar;
+    if ((p.patamar || 0) >= maxP) return responder('👑 Você chegou ao ápice do seu caminho. Não há mais degraus a subir.');
+
+    const proximo = p.patamar + 1;
+    const formula = regras.pocoes.formulas[p.caminho][p.patamar];
+    const dedMin = regras.pocoes.ded_min[proximo];
+    const tituloAtual = caminho.sequencias[p.patamar];
+    const tituloProx = caminho.sequencias[proximo];
+    const rotuloProx = Universos.rotuloPatamar(universoId, { ...p, patamar: proximo });
+
+    const digestao = p.maestria || 0;
+    const dedicacao = (p.dedicacao && p.dedicacao.pontos) || 0;
+    const itens = formula.ingredientes.map(i => ({ ...i, nome: nomeIngrediente(regras, i.id), tem: p.inventario[i.id] || 0 }));
+    const okDed = dedicacao >= dedMin;
+    const okIng = itens.every(i => i.tem >= i.qtd);
+    const okDig = digestao >= 100;
+
+    const sub = semAcento(args[0]);
+    const forcar = sub === 'forcar';
+    const confirmarForcar = forcar && semAcento(args[1]) === 'confirmar';
+
+    const checklist = () => {
+        let t = `🪜 *AVANÇO — ${Universos.rotuloPatamar(universoId, p)} (${tituloAtual}) → ${rotuloProx} (${tituloProx})*\n\n`;
+        t += `${okDig ? '✅' : '❌'} Digestão: ${barra(digestao, 100)} ${digestao}%${okDig ? '' : ' (precisa de 100%)'}\n`;
+        t += `${okDed ? '✅' : '❌'} Dedicação: ${dedicacao}/${dedMin}\n`;
+        t += `${okIng ? '✅' : '❌'} Poção:\n`;
+        itens.forEach(i => { t += `   ${i.tem >= i.qtd ? '▫️' : '▪️'} ${i.nome} ×${i.qtd} (${i.tem}/${i.qtd})\n`; });
+        return t;
+    };
+
+    // ── avanço normal ──
+    if (!forcar) {
+        if (!(okDig && okDed && okIng)) {
+            let t = checklist();
+            const podeArriscar = okDed && okIng && digestao >= CONFIG.instabilidade.digestao_minima_forcar;
+            if (podeArriscar) t += `\n⚠️ Está com pressa? *!rpg avancar forcar* sobe agora, mas cobra instabilidade.`;
+            else if (!okDig) t += '\n🎭 Digira a poção atuando: *!rpg treinar atuacao*.';
+            return responder(t);
+        }
+        aplicarAvanco(p, formula, caminho);
+        salvarDB(db);
+        return responder(`🌟 *AVANÇO CONCLUÍDO!*\n\nVocê digeriu a poção por completo e subiu para *${Universos.rotuloPatamar(universoId, p)} — ${tituloProx}*.\n\n➔ ${nomeAtributo(caminho.atributo_principal)} +1\n➔ Seus limites de energia aumentaram.\n➔ A digestão recomeça do zero para a nova poção.`);
+    }
+
+    // ── avanço forçado (sem digerir) ──
+    if (okDig) return responder('✅ Sua digestão já está completa — não precisa forçar. Use *!rpg avancar*.');
+    if (!(okDed && okIng)) return responder(`${checklist()}\n❌ Mesmo forçando, você precisa de dedicação e ingredientes.`);
+    if (digestao < CONFIG.instabilidade.digestao_minima_forcar) {
+        return responder(`${checklist()}\n❌ Para forçar o avanço a digestão precisa estar em pelo menos *${CONFIG.instabilidade.digestao_minima_forcar}%*.`);
+    }
+
+    const penalidade = Math.round((100 - digestao) * CONFIG.instabilidade.fator_forcar);
+    const atual = instabilidadeAtual(p, agora);
+    const total = atual + penalidade;
+    const I = CONFIG.instabilidade;
+
+    if (!confirmarForcar) {
+        return responder(`⚠️ *AVANÇO FORÇADO*\n\nDigestão atual: *${digestao}%*. Forçar agora gera *+${penalidade}* de instabilidade (você está com ${Math.round(atual)}/${I.limite}).\n\n${total >= I.limite ? `🚨 Isso ultrapassa o limite: você *perderá o controle por ${I.bloqueio_horas}h* e sua ${universo.energias.find(e => e.chave === 'san').nome} vai a zero.\n\n` : ''}A instabilidade reduz seu rendimento e só passa com o tempo.\n\nPara confirmar: *!rpg avancar forcar confirmar*`);
+    }
+
+    aplicarAvanco(p, formula, caminho);
+    let msg = `🌟 Você forçou o avanço para *${Universos.rotuloPatamar(universoId, p)} — ${tituloProx}*.\n\n`;
+    if (total >= I.limite) {
+        p.instabilidade.valor = I.residual;
+        p.instabilidade.atualizado_em = agora;
+        p.controle_perdido_ate = agora + I.bloqueio_horas * 60 * 60 * 1000;
+        p.energias.san = 0;
+        msg += `🌀 *PERDA DE CONTROLE!* A poção mal digerida se rebela. Você fica fora de si por *${I.bloqueio_horas}h* e sua ${universo.energias.find(e => e.chave === 'san').nome} zera.`;
+    } else {
+        p.instabilidade.valor = total;
+        p.instabilidade.atualizado_em = agora;
+        msg += `🌀 Instabilidade: *${Math.round(total)}/${I.limite}* (+${penalidade}). Ela diminui com o tempo — se chegar a ${I.limite}, você perde o controle.`;
+    }
+    msg += '\n\n➔ A digestão recomeça do zero para a nova poção.';
+    salvarDB(db);
+    return responder(msg);
+}
+
+// ── Ponto de entrada (contrato do index.js) ─────────────────────
+
+async function executar(ctx, sub, args) {
+    const regras = regrasDoUniverso(ctx.universoId);
+
+    if (sub === 'treinar') return cmdTreinar(ctx, args, regras);
+
+    if (!regras) {
+        return ctx.responder(`🚧 Os caminhos e avanços de ${ctx.universo.emoji} *${ctx.universo.nome}* ainda estão sendo preparados. Por enquanto você pode usar *!rpg treinar* para evoluir seus atributos.`);
+    }
+    if (sub === 'caminho') return cmdCaminho(ctx, args, regras);
+    if (sub === 'avancar') return cmdAvancar(ctx, args, regras);
+}
+
+module.exports = {
+    executar, CONFIG,
+    garantirProgressao, regrasDoUniverso,
+    registrarDedicacao, adicionarDigestao, rendimento, streakAtual,
+    instabilidadeAtual, sincronizarInstabilidade, semControle, avisoSemControle,
+    tetoAtributo, custoAtributo,
+    fmtTempo, diaMaputo, barra
+};

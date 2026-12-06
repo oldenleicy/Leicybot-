@@ -1,0 +1,345 @@
+// modulos/rpg/index.js
+// Roteador do modo RPG: !universo, !menurpg e os subcomandos de !rpg.
+//
+// COMO AS PRÓXIMAS ENTREGAS ENCAIXAM (sem mexer neste arquivo):
+// cada subcomando abaixo aponta para um módulo (arquivo) que ainda pode não
+// existir. Quando o arquivo é adicionado à pasta, o subcomando passa a funcionar
+// e aparece sozinho no !menurpg. Contrato de cada módulo:
+//
+//     module.exports.executar = async (ctx, sub, args) => { ... }
+//
+// onde ctx = { sock, msg, from, sender, isGroup, db, salvarDB, u, universoId,
+//              universo, personagem, responder(texto, extra) }
+//
+// O cadastro (Entrega 2) também pode exportar tratarResposta(...) — ver
+// tratarRespostaCadastro() no fim deste arquivo.
+
+const fs = require('fs');
+const path = require('path');
+const criarUsuarioPadrao = require('../usuarioPadrao');
+const { resolverIdentidade } = require('../jidUtils');
+const Universos = require('./universos');
+const Jogador = require('./jogador');
+const Permissoes = require('./permissoes');
+
+// ── Tabela de subcomandos de !rpg ───────────────────────────────
+// personagem:false = funciona mesmo sem personagem criado no universo.
+// universo:false   = nem precisa resolver o universo (ex.: cancelar um cadastro já aberto,
+//                     aceitar/recusar/agir num duelo — o próprio duelo já sabe o universo).
+const SUBCOMANDOS = {
+    cadastrar:  { arquivo: 'cadastro',   personagem: false, uso: 'cadastrar [n]',      desc: 'Criar seu personagem (n = universo, se houver vários ligados).' },
+    cancelar:   { arquivo: 'cadastro',   personagem: false, universo: false, uso: 'cancelar',           desc: 'Cancelar o cadastro em andamento.' },
+    perfil:     { arquivo: 'textos',     personagem: false, uso: 'perfil',             desc: 'Ficha do personagem (responda alguém pra ver a dele).' },
+    caminho:    { arquivo: 'progressao', personagem: true,  uso: 'caminho',            desc: 'Escolher o seu caminho no universo.' },
+    treinar:    { arquivo: 'progressao', personagem: true,  uso: 'treinar',            desc: 'Treinar para ganhar dedicação.' },
+    avancar:    { arquivo: 'progressao', personagem: true,  uso: 'avancar',            desc: 'Tentar subir de patamar.' },
+    explorar:   { arquivo: 'exploracao', personagem: true,  uso: 'explorar [região]',  desc: 'Explorar atrás de ingredientes e recursos.' },
+    coletar:    { arquivo: 'exploracao', personagem: true,  uso: 'coletar',            desc: 'Recolher o que a exploração rendeu.' },
+    missoes:    { arquivo: 'missoes',    personagem: true,  uso: 'missoes',            desc: 'Ver as missões disponíveis.' },
+    missao:     { arquivo: 'missoes',    personagem: true,  uso: 'missao ...',         desc: 'Aceitar, escolher e concluir missões.' },
+    inventario: { arquivo: 'inventario', personagem: true,  uso: 'inventario',         desc: 'Itens e moeda do seu personagem.' },
+    usar:       { arquivo: 'inventario', personagem: true,  uso: 'usar [item]',        desc: 'Usar um item consumível do inventário.' },
+    loja:       { arquivo: 'inventario', personagem: true,  uso: 'loja',               desc: 'Ver os itens à venda.' },
+    comprar:    { arquivo: 'inventario', personagem: true,  uso: 'comprar [item] [qtd]', desc: 'Comprar um item da loja.' },
+    desafiar:   { arquivo: 'duelos',     personagem: true,  uso: 'desafiar @alvo',     desc: 'Desafiar alguém para um duelo no grupo.' },
+    aceitar:    { arquivo: 'duelos',     personagem: false, universo: false, uso: 'aceitar',            desc: 'Aceitar um desafio de duelo.' },
+    recusar:    { arquivo: 'duelos',     personagem: false, universo: false, uso: 'recusar',            desc: 'Recusar um desafio de duelo.' },
+    acao:       { arquivo: 'duelos',     personagem: false, universo: false, uso: 'acao [n]',           desc: 'Escolher sua ação no duelo.' },
+    desistir:   { arquivo: 'duelos',     personagem: false, universo: false, uso: 'desistir',           desc: 'Desistir do duelo em andamento.' },
+    rank:       { arquivo: 'ranking',    personagem: false, uso: 'rank [tipo] [global]', desc: 'Rankings do universo (poder, duelos, missões...).' }
+};
+
+// Apelidos aceitos (já sem acento, minúsculos).
+const ALIASES = { ficha: 'perfil', ranking: 'rank', mochila: 'inventario', inv: 'inventario', a: 'acao', treino: 'treinar' };
+
+// ── Utilidades ──────────────────────────────────────────────────
+
+function semAcento(texto) {
+    return String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+// Há arquivo do módulo na pasta? (checagem barata, usada pelo menu)
+function moduloDisponivel(nome) {
+    return fs.existsSync(path.join(__dirname, `${nome}.js`));
+}
+
+// Carrega um módulo opcional (cacheado). Devolve null se o arquivo ainda não existe.
+// Erro DENTRO de um módulo existente é registrado no console (não é engolido em silêncio).
+const cacheModulos = new Map();
+function carregarOpcional(nome) {
+    if (cacheModulos.has(nome)) return cacheModulos.get(nome);
+    let mod = null;
+    try {
+        mod = require(`./${nome}`);
+    } catch (e) {
+        const primeiraLinha = String((e && e.message) || '').split('\n')[0];
+        const arquivoAusente = e && e.code === 'MODULE_NOT_FOUND' && primeiraLinha.includes(`'./${nome}'`);
+        if (!arquivoAusente) console.error(`[RPG] Erro ao carregar o módulo ${nome}:`, (e && e.message) || e);
+    }
+    cacheModulos.set(nome, mod);
+    return mod;
+}
+
+function nomesDosUniversosLigados(db, grupoId) {
+    return Universos.universosLigados(db, grupoId)
+        .map(id => `${Universos.obterUniverso(id).emoji} ${id}`)
+        .join(' · ');
+}
+
+// Descobre em qual universo o comando vale, neste grupo.
+// Retorna { id } ou { erro: 'texto pronto pro usuário' }.
+function resolverUniversoContexto(db, grupoId, u, explicitoId) {
+    const ligados = Universos.universosLigados(db, grupoId);
+    if (!ligados.length) {
+        return { erro: '🔒 Nenhum universo do RPG está ligado neste grupo.\n\nPeça a um administrador para usar *!universo 1 on*.' };
+    }
+    if (explicitoId) {
+        if (!ligados.includes(explicitoId)) {
+            return { erro: `🔒 O universo *${explicitoId}* não está ligado neste grupo. Ligados: ${nomesDosUniversosLigados(db, grupoId)}` };
+        }
+        return { id: explicitoId };
+    }
+    if (ligados.length === 1) return { id: ligados[0] };
+
+    const rpg = Jogador.garantirRpg(u);
+    const atual = Universos.normalizarId(rpg.universo_atual);
+    if (atual && ligados.includes(atual)) return { id: atual };
+
+    const comPersonagem = ligados.filter(id => Jogador.temPersonagem(u, id));
+    if (comPersonagem.length === 1) return { id: comPersonagem[0] };
+
+    return { erro: `🌌 Este grupo tem vários universos ligados (${nomesDosUniversosLigados(db, grupoId)}).\n\nEscolha onde jogar com *!rpg universo [n]*.` };
+}
+
+// ── Textos ──────────────────────────────────────────────────────
+
+const BARRA = '░▒▓█████████████████████████████████████▓▒░';
+
+function textoMenu() {
+    let t = `${BARRA}\n🐉        𝗠𝗢𝗗𝗢 𝗥𝗣𝗚 — 𝗨𝗡𝗜𝗩𝗘𝗥𝗦𝗢𝗦        🔮\n${BARRA}\n\n`;
+    t += '🌌 *!universo lista* ➔ Universos do RPG e quais estão ligados aqui.\n';
+    t += '📜 *!universo info [n]* ➔ Apresentação de um universo.\n';
+    t += '🛡️ *!universo [n] on/off* ➔ (Adm) Liga ou desliga um universo no grupo.\n';
+    t += '🧭 *!rpg universo [n]* ➔ Escolher em qual universo jogar (quando há vários ligados).\n';
+
+    const jaMostrados = new Set();
+    const linhas = [];
+    Object.keys(SUBCOMANDOS).forEach(nome => {
+        const sc = SUBCOMANDOS[nome];
+        if (!moduloDisponivel(sc.arquivo) || jaMostrados.has(nome)) return;
+        jaMostrados.add(nome);
+        linhas.push(`🔹 *!rpg ${sc.uso}* ➔ ${sc.desc}`);
+    });
+    if (linhas.length) t += `\n${linhas.join('\n')}\n`;
+
+    t += `\n${BARRA}`;
+    return t;
+}
+
+function textoLista(db, grupoId, isGroup) {
+    const ligados = isGroup ? Universos.universosLigados(db, grupoId) : [];
+    let t = '🌌 *UNIVERSOS DO RPG*\n';
+    Universos.listarUniversos().forEach(uni => {
+        const estado = isGroup ? (ligados.includes(uni.id) ? '🟢 ligado' : '⚪ desligado') : '';
+        t += `\n${uni.emoji} *${uni.id} · ${uni.nome}* ${estado ? '— ' + estado : ''}\n`;
+        t += `   Progressão: ${uni.progressao}\n   Moeda: ${uni.moeda.emoji} ${uni.moeda.nome}\n`;
+    });
+    t += '\n📜 Detalhes: *!universo info [n]*';
+    if (isGroup) t += '\n🛡️ Adm: *!universo [n] on/off*';
+    return t;
+}
+
+function textoCartaoUniverso(uni, ligadoNoGrupo) {
+    let t = `${uni.emoji} *${uni.nome.toUpperCase()}* (Universo ${uni.id})\n\n${uni.resumo}\n\n`;
+    t += `➔ *Progressão:* ${uni.progressao}\n`;
+    t += `➔ *Moeda:* ${uni.moeda.emoji} ${uni.moeda.nome}\n`;
+    t += `➔ *Energias:* ${uni.energias.map(e => `${e.emoji} ${e.nome}`).join(' · ')}\n`;
+    if (ligadoNoGrupo !== null) t += `➔ *Neste grupo:* ${ligadoNoGrupo ? '🟢 ligado' : '⚪ desligado'}\n`;
+    return t;
+}
+
+// ── !universo ───────────────────────────────────────────────────
+
+async function cmdUniverso(ctx, possuiPermissaoComando) {
+    const { args, db, from, isGroup, sender, sock, msg, salvarDB, responder } = ctx;
+    const a0 = semAcento(args[0]);
+    const a1 = semAcento(args[1]);
+
+    if (!a0 || a0 === 'lista' || a0 === 'listar') {
+        return responder(textoLista(db, from, isGroup));
+    }
+
+    // !universo info [n]   |   !universo 2  (atalho para info)
+    if (a0 === 'info' || Universos.normalizarId(a0)) {
+        let id = a0 === 'info' ? Universos.normalizarId(a1) : Universos.normalizarId(a0);
+        const pediuToggle = a0 !== 'info' && (a1 === 'on' || a1 === 'off');
+        if (!pediuToggle) {
+            if (a0 === 'info' && a1 && !id) return responder('❌ Universo inválido! Use *!universo info 1*, *2* ou *3*.');
+            if (!id) {
+                // sem número: usa o único universo ligado do grupo, se houver
+                const ligados = isGroup ? Universos.universosLigados(db, from) : [];
+                if (ligados.length === 1) id = ligados[0];
+                else return responder('📜 Diga qual universo: *!universo info 1*, *2* ou *3*. (Veja todos em *!universo lista*)');
+            }
+            return enviarInfoUniverso(ctx, id);
+        }
+    }
+
+    // !universo 1 on  |  !universo on 1
+    let idAlvo = null;
+    let ligar = null;
+    if (Universos.normalizarId(a0) && (a1 === 'on' || a1 === 'off')) { idAlvo = Universos.normalizarId(a0); ligar = a1 === 'on'; }
+    else if ((a0 === 'on' || a0 === 'off') && Universos.normalizarId(a1)) { idAlvo = Universos.normalizarId(a1); ligar = a0 === 'on'; }
+
+    if (idAlvo === null) {
+        return responder('❌ Uso: *!universo lista*, *!universo info [n]* ou (adm) *!universo [n] on/off*.');
+    }
+    if (!isGroup) return responder('❌ Ligar e desligar universos só funciona dentro de grupos! 🌊');
+
+    const autorizado = await Permissoes.podeGerenciar(sock, msg, from, sender, possuiPermissaoComando);
+    if (!autorizado) {
+        return responder('❌ *ACESSO NEGADO:* Só os administradores do grupo podem ligar ou desligar universos! 🛡️');
+    }
+
+    const uni = Universos.obterUniverso(idAlvo);
+    const r = Universos.definirUniverso(db, from, idAlvo, ligar);
+    if (!r.ok) return responder('⚠️ Não consegui alterar o universo neste grupo. Tente de novo em instantes.');
+    if (!r.mudou) {
+        return responder(`ℹ️ O universo *${uni.nome}* já estava ${ligar ? 'ligado' : 'desligado'} neste grupo.`);
+    }
+    salvarDB(db);
+    if (ligar) {
+        return responder(`✅ Universo ${uni.emoji} *${uni.nome}* *ligado* neste grupo!\n\nQuem quiser jogar já pode usar *!rpg cadastrar*. Para conhecer o mundo: *!universo info ${uni.id}*.`);
+    }
+    return responder(`🔌 Universo ${uni.emoji} *${uni.nome}* *desligado* neste grupo.\n\nOs personagens continuam salvos — voltam a funcionar quando o universo for ligado de novo.`);
+}
+
+async function enviarInfoUniverso(ctx, id) {
+    const uni = Universos.obterUniverso(id);
+    if (!uni) return ctx.responder('❌ Universo inválido!');
+
+    // Entrega 2: se existirem narrador.js + lore do universo, a apresentação
+    // narrada (em sequência, com pausas) assume daqui.
+    const narrador = carregarOpcional('narrador');
+    const lore = Universos.carregarDados(id, 'lore');
+    if (narrador && lore && typeof narrador.apresentarUniverso === 'function') {
+        return narrador.apresentarUniverso(ctx, uni, lore);
+    }
+
+    const ligado = ctx.isGroup ? Universos.universoLigado(ctx.db, ctx.from, id) : null;
+    let texto = textoCartaoUniverso(uni, ligado);
+    texto += '\n📜 A apresentação narrada deste universo ainda está sendo escrita.';
+    return ctx.responder(texto);
+}
+
+// ── !rpg ────────────────────────────────────────────────────────
+
+async function cmdRpg(ctx) {
+    const { args, db, from, isGroup, u, responder } = ctx;
+    let sub = semAcento(args[0]) || 'menu';
+    if (ALIASES[sub]) sub = ALIASES[sub];
+
+    if (sub === 'menu' || sub === 'ajuda' || sub === 'help') return responder(textoMenu());
+
+    // !rpg universo [n] — escolher em qual universo jogar (quando há vários ligados)
+    if (sub === 'universo') {
+        if (!isGroup) return responder('❌ O RPG acontece dentro dos grupos! 🌊');
+        const ligados = Universos.universosLigados(db, from);
+        if (!ligados.length) return responder('🔒 Nenhum universo do RPG está ligado neste grupo. Peça a um administrador para usar *!universo 1 on*.');
+        const escolhido = Universos.normalizarId(args[1]);
+        if (!args[1]) {
+            const rpg = Jogador.garantirRpg(u);
+            const atual = Universos.normalizarId(rpg.universo_atual);
+            const atualTxt = atual ? `${Universos.obterUniverso(atual).emoji} ${Universos.obterUniverso(atual).nome}` : 'nenhum escolhido';
+            return responder(`🧭 *Universos ligados aqui:* ${nomesDosUniversosLigados(db, from)}\n➔ *Seu universo atual:* ${atualTxt}\n\nPara trocar: *!rpg universo [n]*`);
+        }
+        if (!escolhido) return responder('❌ Universo inválido! Use *!rpg universo 1*, *2* ou *3*.');
+        if (!ligados.includes(escolhido)) return responder(`🔒 O universo *${escolhido}* não está ligado neste grupo. Ligados: ${nomesDosUniversosLigados(db, from)}`);
+        Jogador.garantirRpg(u).universo_atual = escolhido;
+        ctx.salvarDB(db);
+        const uni = Universos.obterUniverso(escolhido);
+        const temPers = Jogador.temPersonagem(u, escolhido);
+        return responder(`🧭 Agora você joga em ${uni.emoji} *${uni.nome}*.${temPers ? '' : '\n\nVocê ainda não tem personagem aqui — use *!rpg cadastrar*.'}`);
+    }
+
+    const entrada = SUBCOMANDOS[sub];
+    if (!entrada) return responder(`❓ Subcomando *${sub}* não existe. Veja os disponíveis em *!menurpg*.`);
+
+    if (!isGroup) return responder('❌ O RPG acontece dentro dos grupos! Entre num grupo com um universo ligado. 🌊');
+
+    if (!moduloDisponivel(entrada.arquivo)) {
+        return responder('🚧 Este recurso do RPG ainda não está disponível. Fique de olho nas próximas atualizações!');
+    }
+
+    if (entrada.universo !== false) {
+        // Universo do contexto (só o cadastro aceita número explícito: !rpg cadastrar 2)
+        const explicito = sub === 'cadastrar' ? Universos.normalizarId(args[1]) : null;
+        const res = resolverUniversoContexto(db, from, u, explicito);
+        if (res.erro) return responder(res.erro);
+
+        ctx.universoId = res.id;
+        ctx.universo = Universos.obterUniverso(res.id);
+        ctx.personagem = Jogador.obterPersonagem(u, res.id);
+
+        if (entrada.personagem && !ctx.personagem) {
+            return responder(`🎭 Você ainda não tem personagem em ${ctx.universo.emoji} *${ctx.universo.nome}*.\n\nUse *!rpg cadastrar* para começar!`);
+        }
+        if (ctx.personagem) Jogador.regenerarEnergias(ctx.personagem);
+    }
+
+    const modulo = carregarOpcional(entrada.arquivo);
+    if (!modulo || typeof modulo.executar !== 'function') {
+        return responder('🚧 Este recurso do RPG ainda não está disponível. Fique de olho nas próximas atualizações!');
+    }
+    return modulo.executar(ctx, sub, args.slice(1));
+}
+
+// ── Ponto de entrada (chamado pelo comandos.js) ─────────────────
+
+const rpgModulo = async (sock, msg, comando, args, db, salvarDB, possuiPermissaoComando = false) => {
+    const from = msg.key.remoteJid;
+    const sender = resolverIdentidade(msg.key);
+    const isGroup = from.endsWith('@g.us');
+
+    if (!db.usuarios) db.usuarios = {};
+    if (!db.usuarios[sender]) db.usuarios[sender] = criarUsuarioPadrao();
+    const u = db.usuarios[sender];
+    Jogador.garantirRpg(u);
+
+    const ctx = {
+        sock, msg, from, sender, isGroup, db, salvarDB, u, args, comando,
+        universoId: null, universo: null, personagem: null,
+        responder: (texto, extra = {}) => sock.sendMessage(from, { text: texto, ...extra }, { quoted: msg })
+    };
+
+    try {
+        switch (comando) {
+            case 'menurpg': return await ctx.responder(textoMenu());
+            case 'universo': return await cmdUniverso(ctx, possuiPermissaoComando);
+            case 'rpg': return await cmdRpg(ctx);
+        }
+    } catch (e) {
+        console.error(`[RPG] Erro no comando !${comando}:`, e);
+        await ctx.responder('⚠️ Algo deu errado no RPG. Tente de novo em instantes.').catch(() => {});
+    }
+};
+
+// ── Gancho do cadastro (Entrega 2) ──────────────────────────────
+// Chamado pelo comandos.js em TODA mensagem de texto de grupo que não é comando.
+// Enquanto cadastro.js não existir, devolve false na hora (custo ≈ zero).
+// Quando existir, ele só "consome" a mensagem de quem está no meio do cadastro.
+async function tratarRespostaCadastro(sock, msg, db, salvarDB, from, sender, texto) {
+    try {
+        const cadastro = carregarOpcional('cadastro');
+        if (!cadastro || typeof cadastro.tratarResposta !== 'function') return false;
+        return !!(await cadastro.tratarResposta(sock, msg, db, salvarDB, from, sender, texto));
+    } catch (e) {
+        console.error('[RPG] Erro ao tratar resposta do cadastro:', (e && e.message) || e);
+        return false;
+    }
+}
+
+module.exports = rpgModulo;
+module.exports.rpgModulo = rpgModulo;
+module.exports.default = rpgModulo;
+module.exports.tratarRespostaCadastro = tratarRespostaCadastro;
