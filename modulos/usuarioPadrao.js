@@ -63,6 +63,16 @@ module.exports = function criarUsuarioPadrao() {
         // grupo ao mesmo tempo — um mute num grupo silenciava em todos.
         // Agora cada grupo tem seu próprio sub-objeto independente.
         moderacao_por_grupo: {},    // { [jidGrupo]: { mutado_ate, historico_mensagens, ultima_mensagem_slow, advertencias } }
-        permissoes_por_grupo: {}    // { [jidGrupo]: ["comando1", "comando2", ...] }
+        permissoes_por_grupo: {},   // { [jidGrupo]: ["comando1", "comando2", ...] }
+
+        // ── Modo RPG (universos) ─────────────────────────────────
+        // Um personagem por universo (1 = Lord of the Mysteries, 2 = Jujutsu Kaisen,
+        // 3 = Demon Slayer), separado da economia de golds. A estrutura de cada
+        // personagem é montada por modulos/rpg/jogador.js (criarPersonagem).
+        // Usuários antigos não têm este campo — o módulo cria na hora (garantirRpg).
+        rpg: {
+            universo_atual: null,   // último universo escolhido (usado quando o grupo tem vários ligados)
+            personagens: {}         // { "1": {...}, "2": {...}, "3": {...} }
+        }
     };
 };
