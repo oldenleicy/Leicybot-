@@ -32,7 +32,7 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
 
     switch (comando) {
         case 'menudono': {
-            const textoMenuDono = `░▒▓█████████████████████████████████████▓▒░\n👑  𝗣𝗔𝗜𝗡𝗘𝗟 𝗦𝗨𝗣𝗥𝗘𝗠𝗢 𝗗𝗢 𝗗𝗘𝗦𝗘𝗡𝗩𝗢𝗟𝗩𝗘𝗗𝗢𝗥  👑\n░▒▓█████████████████████████████████████▓▒░\n\n⚙️ Olá Chefe *Olden*! Aqui estão as ferramentas de controle absoluto do Leicybot:\n\n💻 *⚙️ SISTEMA & MANUTENÇÃO:*\n🔹 *!manutencao on/off* ➔ Ativa ou desativa o modo manutenção global.\n🔹 *!desativarcmd [nome]* ➔ Banir um comando específico do bot.\n🔹 *!ativarcmd [nome]* ➔ Reativar um comando removido.\n🔹 *!reiniciar* ➔ Reiniciar buffers e contêineres do Railway.\n🔹 *!desligar / !ligar* ➔ Pausa ou retoma o processamento de comandos.\n🔹 *!ping* ➔ Uptime, RAM e carga do servidor.\n🔹 *!backup* ➔ Envia o database.json atual no seu privado.\n🔹 *!listagrupos* ➔ Lista os grupos onde estou presente.\n🔹 *!estatisticas* ➔ Números gerais do bot.\n🔹 *!migrarv2* ➔ Rodar 1x só, depois de atualizar pra v2 (reset de golds + migração de títulos).\n\n🌟 *👑 CONTROLE DE TÍTULOS E PERMISSÕES DE ELITE:*\n🔹 *!criartitulo [nome]* ➔ Registra um novo título no sistema do bot.\n🔹 *!dartitulo [@membro ou responda] [nome]* ➔ Concede um título (com anúncio se for especial).\n🔹 *!addcelestial [@membro ou responda]* ➔ Atalho para dar o título especial Celestial direto.\n🔹 *!removoertitulo [@membro ou responda] [nome]* ➔ Retira um título de um usuário.\n🔹 *!concederpermissao [@membro ou responda] [cmd]* ➔ Dá acesso a comandos ADM para não-adms (só no grupo atual).\n🔹 *!removerpermissao [@membro ou responda] [cmd]* ➔ Revoga um acesso concedido antes.\n\n💰 *🪙 CONTROLE ECONÔMICO:*\n🔹 *!addgold [@membro/número/responda] [quantia]* ➔ Injetar saldo na conta de alguém.\n🔹 *!remgold [@membro ou responda] [quantia]* ➔ Aplicar multa e reter dinheiro.\n🔹 *!limpardb* ➔ Reset geral de todas as carteiras de Moedas.\n\n🎨 *🖼️ ESTÉTICA INTERNA:*\n🔹 *!setfoto [URL]* ou responda uma imagem com *!setfoto* ➔ Modificar a imagem oficial do menu principal.\n🔹 *!nomebot [texto]* ➔ Mudar a alcunha do bot.\n🔹 *!transmitir [texto]* ➔ Envia um aviso para todos os grupos conhecidos.\n░▒▓█████████████████████████████████████▓▒░`;
+            const textoMenuDono = `░▒▓█████████████████████████████████████▓▒░\n👑  𝗣𝗔𝗜𝗡𝗘𝗟 𝗦𝗨𝗣𝗥𝗘𝗠𝗢 𝗗𝗢 𝗗𝗘𝗦𝗘𝗡𝗩𝗢𝗟𝗩𝗘𝗗𝗢𝗥  👑\n░▒▓█████████████████████████████████████▓▒░\n\n⚙️ Olá Chefe *Olden*! Aqui estão as ferramentas de controle absoluto do Leicybot:\n\n💻 *⚙️ SISTEMA & MANUTENÇÃO:*\n🔹 *!manutencao on/off* ➔ Ativa ou desativa o modo manutenção global.\n🔹 *!desativarcmd [nome]* ➔ Banir um comando específico do bot.\n🔹 *!ativarcmd [nome]* ➔ Reativar um comando removido.\n🔹 *!reiniciar* ➔ Reiniciar buffers e contêineres do Railway.\n🔹 *!desligar / !ligar* ➔ Pausa ou retoma o processamento de comandos.\n🔹 *!ping* ➔ Uptime, RAM e carga do servidor.\n🔹 *!backup* ➔ Envia o database.json atual no seu privado.\n🔹 *!zipbot* ➔ Envia o zip completo do bot (código + database.json) no seu privado.\n🔹 *!listagrupos* ➔ Lista os grupos onde estou presente.\n🔹 *!estatisticas* ➔ Números gerais do bot.\n🔹 *!migrarv2* ➔ Rodar 1x só, depois de atualizar pra v2 (reset de golds + migração de títulos).\n\n🌟 *👑 CONTROLE DE TÍTULOS E PERMISSÕES DE ELITE:*\n🔹 *!criartitulo [nome]* ➔ Registra um novo título no sistema do bot.\n🔹 *!dartitulo [@membro ou responda] [nome]* ➔ Concede um título (com anúncio se for especial).\n🔹 *!addcelestial [@membro ou responda]* ➔ Atalho para dar o título especial Celestial direto.\n🔹 *!removoertitulo [@membro ou responda] [nome]* ➔ Retira um título de um usuário.\n🔹 *!concederpermissao [@membro ou responda] [cmd]* ➔ Dá acesso a comandos ADM para não-adms (só no grupo atual).\n🔹 *!removerpermissao [@membro ou responda] [cmd]* ➔ Revoga um acesso concedido antes.\n\n💰 *🪙 CONTROLE ECONÔMICO:*\n🔹 *!addgold [@membro/número/responda] [quantia]* ➔ Injetar saldo na conta de alguém.\n🔹 *!remgold [@membro ou responda] [quantia]* ➔ Aplicar multa e reter dinheiro.\n🔹 *!limpardb* ➔ Reset geral de todas as carteiras de Moedas.\n\n🎨 *🖼️ ESTÉTICA INTERNA:*\n🔹 *!setfoto [URL]* ou responda uma imagem com *!setfoto* ➔ Modificar a imagem oficial do menu principal.\n🔹 *!nomebot [texto]* ➔ Mudar a alcunha do bot.\n🔹 *!transmitir [texto]* ➔ Envia um aviso para todos os grupos conhecidos.\n░▒▓█████████████████████████████████████▓▒░`;
             await sock.sendMessage(from, { text: textoMenuDono }, { quoted: msg });
             break;
         }
@@ -350,6 +350,38 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
             } catch (e) {
                 console.error('[BACKUP] Erro ao enviar backup:', e.message);
                 await sock.sendMessage(from, { text: "❌ Não consegui gerar/enviar o backup. Verifique os logs do servidor." }, { quoted: msg });
+            }
+            break;
+        }
+
+        case 'zipbot': {
+            // Zip completo do bot (código + database.json atual) enviado no privado do dono.
+            // Fica de fora: node_modules, .git, auth_info e cookies.txt (ver modulos/zipBot.js).
+            try {
+                await sock.sendMessage(from, { text: "📦 Montando o zip do bot, só um instante... 🌊" }, { quoted: msg });
+                const { gerarZipDoBot } = require('./zipBot');
+                const { buffer: bufferZip, totalArquivos } = gerarZipDoBot(db);
+                // Nome com a hora de Moçambique (se o fuso falhar, cai pro UTC).
+                let carimboZip;
+                try {
+                    carimboZip = new Date().toLocaleString('sv-SE', { timeZone: 'Africa/Maputo' }).slice(0, 16).replace(' ', '_').replace(':', 'h');
+                } catch (_) {
+                    carimboZip = new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', 'h');
+                }
+                const nomeZip = `leicybot-${carimboZip}.zip`;
+                const tamanhoKB = (bufferZip.length / 1024).toFixed(0);
+                await sock.sendMessage(sender, {
+                    document: bufferZip,
+                    fileName: nomeZip,
+                    mimetype: 'application/zip',
+                    caption: `📦 Zip completo do Leicybot (${totalArquivos} arquivos, ${tamanhoKB} KB), com o database.json de agora.\n\nNão inclui node_modules, auth_info (sessão) nem cookies.txt, por segurança.`
+                });
+                if (from !== sender) {
+                    await sock.sendMessage(from, { text: "📦 Zip do bot enviado no seu privado! 🌊" }, { quoted: msg });
+                }
+            } catch (e) {
+                console.error('[ZIPBOT] Erro ao gerar/enviar o zip do bot:', e.message);
+                await sock.sendMessage(from, { text: "❌ Não consegui gerar/enviar o zip do bot. Verifique os logs do servidor." }, { quoted: msg });
             }
             break;
         }

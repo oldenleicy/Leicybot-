@@ -411,6 +411,12 @@ module.exports = {
 💧 *O que é?* Cópia de segurança manual.
 🌊 *Como funciona?* Envia o database.json atual no privado do dono, como documento.`,
 
+            zipbot: `╔═══════════════════════════════════════╗
+          🗜️  𝗚𝗨𝗜𝗔: !zipbot  🗜️
+╚═══════════════════════════════════════╝
+💧 *O que é?* O bot inteiro num arquivo só.
+🌊 *Como funciona?* Envia no privado do dono um .zip com todo o código do bot e o database.json de agora. Não inclui node_modules, a sessão do WhatsApp (auth_info) nem o cookies.txt, por segurança.`,
+
             listagrupos: `╔═══════════════════════════════════════╗
           📋  𝗚𝗨𝗜𝗔: !listagrupos  📋
 ╚═══════════════════════════════════════╝
