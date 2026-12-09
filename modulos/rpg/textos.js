@@ -6,6 +6,7 @@ const { obterAlvo } = require('../jidUtils');
 const Universos = require('./universos');
 const Jogador = require('./jogador');
 const Progressao = require('./progressao');
+const Combate = require('./combate');
 
 // Barra de progresso em texto: ▰▰▰▱▱▱▱▱▱▱
 function barra(valor, maximo, tamanho = 10) {
@@ -114,4 +115,90 @@ async function executar(ctx, sub, args) {
     return responder(formatarFicha(personagem, universo), { mentions: [alvoJid] });
 }
 
-module.exports = { executar, barra, cartaoUniverso, formatarFicha, nomeDoCaminho, tituloDoPatamar };
+// ── Resumo para o !perfil geral (outros.js) ─────────────────────
+// Só LÊ: nunca cria o campo rpg num usuário que não joga. Devolve '' se não há personagem.
+function resumoRpg(u) {
+    const lista = u && u.rpg && u.rpg.personagens;
+    if (!lista || typeof lista !== 'object') return '';
+    const linhas = [];
+    Universos.listarUniversos().forEach(uni => {
+        const p = lista[String(uni.id)];
+        if (!p || typeof p !== 'object') return;
+        linhas.push(`   ${uni.emoji} *${p.nome}* — ${Universos.rotuloPatamar(uni.id, p)} · ⚔️ ${Jogador.calcularPoder(p)}`);
+    });
+    return linhas.length ? `🐉 *RPG:*\n${linhas.join('\n')}` : '';
+}
+
+// ── Guias do !ajuda (rpg, universo, duelorpg) ───────────────────
+function semAcentoSimples(texto) {
+    return String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+function banner(emoji, titulo) {
+    return `╔═══════════════════════════════════════╗\n        ${emoji}  𝗚𝗨𝗜𝗔: ${titulo}  ${emoji}\n╚═══════════════════════════════════════╝\n`;
+}
+
+function maxRankedPorDia() {
+    try { return require('./duelos').MAX_RANKED_POR_OPONENTE_DIA || 3; } catch (e) { return 3; }
+}
+
+function ajudaRpg() {
+    const P = Progressao.CONFIG;
+    return banner('🐉', '𝗠𝗢𝗗𝗢 𝗥𝗣𝗚') +
+`💧 *O que é?* Um RPG dentro do grupo com 3 universos: 🔮 Lord of the Mysteries, 🌀 Jujutsu Kaisen e 🗡️ Demon Slayer. Cada jogador pode ter até 3 personagens (um por universo) e a moeda de cada universo é própria — não mexe nos seus Golds.
+🌊 *Primeiros passos:*
+1️⃣ Um adm liga o universo: \`!universo 1 on\`
+2️⃣ \`!rpg cadastrar\` — o bot pergunta nome, idade e sexo (3 min, \`!rpg cancelar\` desiste)
+3️⃣ \`!rpg caminho\` — escolher o caminho (só depois do cadastro, e é definitivo)
+📈 *Evoluir:*
+➔ \`!rpg treinar [forca|agilidade|mente|espirito|atuacao]\` — ganha dedicação (intervalo de ${P.treino.cooldown_min} min, gasta energia)
+➔ Teto de ${P.teto_diario} pontos de dedicação por dia; dias seguidos dão bônus de +${Math.round(P.streak.bonus_dia * 100)}% por dia (até ${P.streak.max_dias} dias)
+➔ \`!rpg avancar\` — tenta subir de patamar (\`!rpg avancar forcar\` sobe sem estar pronto, mas cobra instabilidade)
+🧭 *Mundo:* \`!rpg explorar\` e \`!rpg coletar\` · \`!rpg missoes\` e \`!rpg missao aceitar|escolher|abandonar\`
+🎒 *Itens:* \`!rpg inventario\` · \`!rpg loja\` · \`!rpg comprar [item] [qtd]\` · \`!rpg usar [item]\`
+⚔️ *Duelos:* veja \`!ajuda duelorpg\`
+🏆 *Rankings:* \`!rpg rank [poder|duelos|missoes|dedicacao|descobertas] [global]\`
+🎭 *Ficha:* \`!rpg perfil\` (responda alguém pra ver a dele)
+ℹ️ Tudo é por tempo e desempenho: não há sorte nem nível por mensagem. O menu completo está em \`!menurpg\`.`;
+}
+
+function ajudaUniverso() {
+    return banner('🌌', '!𝗨𝗡𝗜𝗩𝗘𝗥𝗦𝗢') +
+`💧 *O que é?* O comando que mostra os universos do RPG e deixa os admins ligá-los ou desligá-los em cada grupo.
+🌊 *Como usar:*
+➔ \`!universo lista\` — os 3 universos e quais estão ligados neste grupo
+➔ \`!universo info [n]\` — apresentação narrada do universo (1, 2 ou 3)
+➔ \`!universo [n] on\` / \`!universo [n] off\` — *(adm)* liga ou desliga no grupo
+➔ \`!rpg universo [n]\` — escolhe em qual universo você joga, quando o grupo tem vários ligados
+🔌 *Importante:* desligar um universo não apaga nada — os personagens ficam salvos e voltam a funcionar quando ele for ligado de novo. O universo 1 é o mais completo; os conteúdos dos universos 2 e 3 chegam nas próximas atualizações.`;
+}
+
+function ajudaDuelo() {
+    const C = Combate.CONFIG;
+    return banner('⚔️', '𝗗𝗨𝗘𝗟𝗢𝗦 𝗗𝗢 𝗥𝗣𝗚') +
+`💧 *O que é?* Combate por turnos *no grupo*, com tudo à vista e *sem sorte*: nada de crítico nem erro. Ganha quem gere melhor a energia e leia melhor o adversário.
+🌊 *Comandos:*
+➔ \`!rpg desafiar @alvo\` — convida (o convite vale 60 s) · \`!rpg aceitar\` / \`!rpg recusar\`
+➔ \`!rpg acao [número]\` — escolhe a sua jogada · \`!rpg desistir\` — abandona o duelo
+📋 *Regras:*
+➔ Os dois precisam de personagem no *mesmo universo*, ligado no grupo. Um duelo por vez por grupo.
+➔ Turnos alternados: quem ataca declara a ação; quem defende escolhe a reação *já sabendo o ataque*. Depois os papéis invertem. Começa quem tem mais Agilidade (empate: maior rating).
+➔ Ataques: 🗡️ Golpe, 💨 Investida, ✨ Técnica e 🧘 Concentrar (recupera energia). Reações: Bloquear, Esquivar, Resistir, Contra-atacar ou Receber. Cada ação gasta energia — a estratégia está em geri-la.
+➔ ${C.prazo_s} s por jogada. Sem jogada, o bot usa uma ação padrão; ${C.timeouts_para_derrota} prazos perdidos seguidos = derrota por abandono.
+➔ Máximo de ${C.rodadas_max} rodadas: vence quem tiver mais % de vida (empate: decide o rating).
+🏅 *Rating:* muda no fim do duelo, conforme a diferença entre os dois. Vale até ${maxRankedPorDia()} duelos por dia contra o mesmo oponente; depois disso é amistoso.
+🛡️ O duelo usa uma cópia dos seus atributos: a vida do duelo não gasta a sua Vitalidade. Se o bot reiniciar, o duelo é cancelado sem prejuízo.
+🏆 Veja quem lidera em \`!rpg rank duelos\`.`;
+}
+
+// Devolve o guia pedido ('rpg' | 'universo' | 'duelorpg') ou null se não for do RPG.
+function textoAjuda(chave) {
+    switch (semAcentoSimples(chave)) {
+        case 'rpg': case 'menurpg': return ajudaRpg();
+        case 'universo': case 'universos': return ajudaUniverso();
+        case 'duelorpg': case 'duelosrpg': return ajudaDuelo();
+        default: return null;
+    }
+}
+
+module.exports = { executar, barra, cartaoUniverso, formatarFicha, nomeDoCaminho, tituloDoPatamar, resumoRpg, textoAjuda };

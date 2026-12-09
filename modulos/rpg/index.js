@@ -121,6 +121,7 @@ function textoMenu() {
     t += '📜 *!universo info [n]* ➔ Apresentação de um universo.\n';
     t += '🛡️ *!universo [n] on/off* ➔ (Adm) Liga ou desliga um universo no grupo.\n';
     t += '🧭 *!rpg universo [n]* ➔ Escolher em qual universo jogar (quando há vários ligados).\n';
+    t += '📖 *!ajuda rpg* · *!ajuda universo* · *!ajuda duelorpg* ➔ Guias completos.\n';
 
     const jaMostrados = new Set();
     const linhas = [];
