@@ -37,6 +37,12 @@ module.exports = {
 🚨 *Limites:* O áudio vai até 10 segundos e o vídeo pode ter até 10 segundos (mesma regra do \`!s\`). Em grupos com o \`!antimidia\` ligado o áudio é apagado, então o comando não funciona lá.
 ℹ️ *Bom saber:* O WhatsApp está liberando esse recurso aos poucos — quem ainda não atualizou pode não conseguir ouvir o som.`;
 
+        // Guias do modo RPG: o conteúdo vive em modulos/rpg/textos.js. Carregado só aqui,
+        // dentro de try/catch, pra um erro no RPG nunca derrubar o !ajuda do resto do bot.
+        let guiaRpg = null;
+        try { guiaRpg = require('./modulos/rpg/textos').textoAjuda(cmd); } catch (e) { console.error('[Ajuda] Erro ao montar guia do RPG:', (e && e.message) || e); }
+        if (guiaRpg) return guiaRpg;
+
         const guias = {
             // 🪙 CATEGORIA: ECONOMIA & JOGOS
             menugold: `╔═══════════════════════════════════════╗
