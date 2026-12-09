@@ -35,7 +35,15 @@ const outrosModulo = async (sock, msg, comando, args, db, salvarDB) => {
                 }
                 const uPerfilAlvo = db.usuarios[alvoPerfilId];
 
-                const txtPerfil = `👤 *PERFIL DE USUÁRIO* 👤\n\n➔ *Marcador:* @${alvoPerfilId.split('@')[0]}\n➔ *Idade:* ${uPerfilAlvo.idade || "Não informada"}\n➔ *Estado Civil:* ${uPerfilAlvo.estado_civil || "Solteiro(a)"}\n➔ *Biografia:* ${uPerfilAlvo.bio || "Sem bio definida."}`;
+                let txtPerfil = `👤 *PERFIL DE USUÁRIO* 👤\n\n➔ *Marcador:* @${alvoPerfilId.split('@')[0]}\n➔ *Idade:* ${uPerfilAlvo.idade || "Não informada"}\n➔ *Estado Civil:* ${uPerfilAlvo.estado_civil || "Solteiro(a)"}\n➔ *Biografia:* ${uPerfilAlvo.bio || "Sem bio definida."}`;
+
+                // Resumo do RPG (só aparece se a pessoa tem personagem). Qualquer falha aqui é ignorada
+                // pra nunca quebrar o !perfil.
+                try {
+                    const resumoRpg = require('./rpg/textos').resumoRpg(uPerfilAlvo);
+                    if (resumoRpg) txtPerfil += `\n\n${resumoRpg}`;
+                } catch (e) { console.error('[Perfil] Erro ao montar o resumo do RPG:', (e && e.message) || e); }
+
                 await sock.sendMessage(from, { text: txtPerfil, mentions: [alvoPerfilId] }, { quoted: msg });
                 break;
             }
