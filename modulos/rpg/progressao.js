@@ -235,6 +235,14 @@ async function cmdCaminho(ctx, args, regras) {
 
     if (!escolhaTxt) {
         let t = '🧬 *ESCOLHA O SEU CAMINHO*\n\nCada caminho é uma escada de dez degraus. Você começa na *Sequência 9*.\n';
+        if (caminhos.length > 8) {
+            // Muitos caminhos: lista compacta (os detalhes aparecem ao pedir um caminho específico).
+            caminhos.forEach((c, i) => {
+                t += `\n*${i + 1}.* ${c.emoji ? c.emoji + ' ' : ''}${c.nome} · ${nomeAtributo(c.atributo_principal)}`;
+            });
+            t += '\n\nPara ver os detalhes de um caminho: *!rpg caminho [número ou nome]*\n⚠️ A escolha é *definitiva*.';
+            return responder(t);
+        }
         caminhos.forEach((c, i) => {
             t += `\n*${i + 1}. ${c.nome}*\n_${c.estilo}_\n➔ Sequência 9: *${c.sequencias[0]}* · Foco: ${nomeAtributo(c.atributo_principal)}\n`;
         });
