@@ -95,4 +95,26 @@ function textoFechamento(ctx, uni, isGroup, db, from, u) {
     return '🧭 Para entrar neste mundo, crie seu personagem com *!rpg cadastrar*.';
 }
 
-module.exports = { enviarSequencia, apresentarUniverso };
+// Abertura original do cadastro JJK: não depende do lore completo da entrega 7D.
+async function apresentarAberturaJjk(ctx, personagem, cla, fechamento) {
+    const { sock, msg, from, sender } = ctx;
+    if (emNarracao.has(from)) {
+        return ctx.responder('📜 Já estou narrando neste chat. Aguarde o fim da história! 🌫️');
+    }
+
+    emNarracao.add(from);
+    ultimaPorPessoa.set(sender, Date.now());
+    try {
+        const blocos = [
+            { texto: `🌀 *JUJUTSU KAISEN — O DESPERTAR*\n${personagem.nome} · Clã ${cla.nome}`, pausa: 800 },
+            `Há perigos que os olhos comuns não alcançam. Medos acumulados deixam marcas no mundo — e algumas delas aprendem a caçar.`,
+            `${personagem.nome}, sua história começa sob o legado de ${cla.nome}. A técnica associada ao seu clã é *${cla.tecnica_herdada}*; o que você fará com essa herança ainda depende das suas escolhas.`,
+            fechamento
+        ];
+        await enviarSequencia(sock, from, blocos, { citar: msg });
+    } finally {
+        emNarracao.delete(from);
+    }
+}
+
+module.exports = { enviarSequencia, apresentarUniverso, apresentarAberturaJjk };

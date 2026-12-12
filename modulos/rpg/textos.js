@@ -7,6 +7,7 @@ const Universos = require('./universos');
 const Jogador = require('./jogador');
 const Progressao = require('./progressao');
 const Combate = require('./combate');
+const DadosClas = require('./dados/jjk_clas');
 
 // Barra de progresso em texto: ▰▰▰▱▱▱▱▱▱▱
 function barra(valor, maximo, tamanho = 10) {
@@ -57,6 +58,10 @@ function formatarFicha(personagem, uni) {
     let t = `🎭 *${personagem.nome.toUpperCase()}*\n${uni.emoji} ${uni.nome}\n\n`;
     t += `👤 ${personagem.idade !== null && personagem.idade !== undefined ? personagem.idade + ' anos' : 'Idade desconhecida'}${personagem.sexo ? ' · ' + personagem.sexo : ''}\n`;
     t += `🧬 *Caminho:* ${caminho || 'ainda não escolhido'}\n`;
+    if (uni.id === 2 && personagem.cla) {
+        const cla = DadosClas.obterCla(personagem.cla);
+        if (cla) t += `🏯 *Clã:* ${cla.nome}\n🧿 *Técnica herdada:* ${personagem.tecnica_herdada || cla.tecnica_herdada}\n`;
+    }
     t += `🪜 *${uni.nome_patamar}:* ${rotulo}${titulo ? ' — ' + titulo : ''}\n`;
     if (uni.id === 1 && personagem.caminho) {
         const dig = personagem.maestria || 0;

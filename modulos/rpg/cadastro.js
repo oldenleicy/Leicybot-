@@ -1,14 +1,14 @@
 // modulos/rpg/cadastro.js
 // Cadastro do personagem em formato de conversa no grupo:
-//   nome → idade → sexo → confirmação → personagem criado + narração do mundo.
+//   nome → idade → sexo → (questionário e distribuição em JJK) → personagem + narração.
 //
 // Dois pontos de entrada:
 //   executar(ctx, sub, args)  → !rpg cadastrar [n]  e  !rpg cancelar
 //   tratarResposta(...)       → chamado pelo comandos.js em toda mensagem de texto
 //                               de grupo que não é comando (via index.tratarRespostaCadastro)
 //
-// As sessões ficam só em memória (3 min por etapa). Se o bot reiniciar no meio,
-// a pessoa simplesmente recomeça — nada foi gravado no db antes da confirmação.
+// As sessões ficam só em memória (3 min por etapa de cadastro; 10 min na distribuição).
+// Se o bot reiniciar, a pessoa recomeça — nada é gravado antes da conclusão.
 // A escolha do CAMINHO não é feita aqui: vem depois do cadastro.
 
 const fs = require('fs');
@@ -16,6 +16,8 @@ const path = require('path');
 const Universos = require('./universos');
 const Jogador = require('./jogador');
 const Narrador = require('./narrador');
+const CadastroJjk = require('./dados/jjk_cadastro');
+const Distribuir = require('./distribuir');
 
 const PRAZO_MS = 3 * 60 * 1000;
 const NOME_MIN = 2;
@@ -23,7 +25,7 @@ const NOME_MAX = 20;
 const IDADE_MIN = 12;
 const IDADE_MAX = 80;
 
-// `${grupo}|${sender}` -> { universoId, etapa: 'nome'|'idade'|'sexo'|'confirmar', dados, expira }
+// `${grupo}|${sender}` -> sessão efêmera até o cadastro terminar.
 const sessoes = new Map();
 
 function chave(from, sender) {
@@ -37,7 +39,7 @@ function semAcento(texto) {
 function limparExpiradas() {
     const agora = Date.now();
     for (const [k, s] of sessoes) {
-        if (agora > s.expira) sessoes.delete(k);
+        if (s.etapa !== 'distribuir' && agora > s.expira) sessoes.delete(k);
     }
 }
 
@@ -104,9 +106,37 @@ function promptEtapa(sessao, sender) {
                 `➔ *Nome:* ${sessao.dados.nome}\n➔ *Idade:* ${sessao.dados.idade} anos\n➔ *Sexo:* ${sessao.dados.sexo}\n` +
                 `➔ *Universo:* ${uni.emoji} ${uni.nome}\n\n` +
                 `Responda *sim* para criar ou *não* para recomeçar.\n⚠️ O nome não poderá ser trocado depois.`;
+        case 'pergunta':
+            return promptQuestao(sessao, sender);
+        case 'distribuir':
+            return `🧬 Seu clã já foi revelado. Use *!rpg distribuir* para ver seus 20 pontos livres; você também pode cancelar com *!rpg cancelar*.`;
         default:
             return '';
     }
+}
+
+function promptQuestao(sessao, sender) {
+    const indice = sessao.indiceQuestao || 0;
+    const questao = CadastroJjk.questoes[indice];
+    if (!questao) return '';
+    const opcoes = questao.opcoes.map((opcao, i) => `*${i + 1}.* ${opcao.texto}`).join('\n');
+    return `🧭 ${mencao(sender)} · *PERGUNTA ${indice + 1}/${CadastroJjk.questoes.length}*\n${questao.texto}\n\n${opcoes}\n\nResponda com o número da opção.`;
+}
+
+function textoResultadoCla(resultado, tracos) {
+    const primeiro = resultado && resultado.primeiro;
+    const segundo = resultado && resultado.segundo;
+    if (!primeiro) return '⚠️ Não consegui determinar um clã a partir das respostas. Use *!rpg cancelar* e tente novamente.';
+    const rotulos = {
+        corpo: 'Corpo', energia: 'Energia', armas: 'Armas', estrategia: 'Estratégia',
+        tradicao: 'Tradição', rebeldia: 'Rebeldia', sacrificio: 'Sacrifício', equipe: 'Equipe', instinto: 'Instinto'
+    };
+    const destaques = Object.entries(tracos || {}).sort((a, b) => b[1] - a[1]).slice(0, 3)
+        .map(([traco, pontos]) => `${rotulos[traco] || traco} ${pontos}`).join(' · ');
+    return `🧬 *SEU CLÃ: ${primeiro.cla.nome.toUpperCase()}*\n` +
+        `Técnica herdada: ${primeiro.cla.tecnica_herdada}\n` +
+        `Segundo colocado: *${segundo ? segundo.cla.nome : '—'}*\n` +
+        `Traços que mais apareceram nas respostas: ${destaques || 'perfil equilibrado'}.`;
 }
 
 function textoInicio(sessao, sender) {
@@ -124,7 +154,8 @@ async function executar(ctx, sub, args) {
     limparExpiradas();
 
     if (sub === 'cancelar') {
-        if (!sessoes.has(k)) return responder('ℹ️ Você não tem nenhum cadastro em andamento neste grupo.');
+        const cancelouDistribuicao = Distribuir.cancelar(from, sender);
+        if (!sessoes.has(k) && !cancelouDistribuicao) return responder('ℹ️ Você não tem nenhum cadastro em andamento neste grupo.');
         sessoes.delete(k);
         return responder('🛑 Cadastro cancelado. Quando quiser recomeçar: *!rpg cadastrar*.');
     }
@@ -135,8 +166,15 @@ async function executar(ctx, sub, args) {
         return responder(`🎭 Você já tem um personagem em ${universo.emoji} *${universo.nome}*: *${personagem.nome}*.\n\nVeja a ficha com *!rpg perfil*.`);
     }
 
+    if (Distribuir.temSessao(from, sender)) {
+        return responder('📝 Você ainda tem uma distribuição de pontos pendente. Use *!rpg distribuir* para continuar ou *!rpg cancelar* para desistir.');
+    }
+
     const existente = sessoes.get(k);
     if (existente && existente.universoId === universoId) {
+        if (existente.etapa === 'distribuir') {
+            return responder(`📝 Seu clã já foi revelado; conclua ou cancele a distribuição atual com *!rpg distribuir confirmar* ou *!rpg cancelar*.`);
+        }
         existente.expira = Date.now() + PRAZO_MS;
         return responder(`📝 Seu cadastro já está em andamento!\n\n${promptEtapa(existente, sender)}`, { mentions: [sender] });
     }
@@ -157,6 +195,17 @@ async function tratarResposta(sock, msg, db, salvarDB, from, sender, texto) {
     if (!t) return false; // figurinha, áudio etc. — deixa o fluxo normal seguir
 
     const enviar = (txt, extra = {}) => sock.sendMessage(from, { text: txt, ...extra }, { quoted: msg });
+
+    if (sessao.etapa === 'distribuir') {
+        if (!Universos.universoLigado(db, from, sessao.universoId)) {
+            Distribuir.cancelar(from, sender);
+            sessoes.delete(k);
+            await enviar('🔌 Este universo foi desligado no grupo, então a distribuição foi cancelada sem gravar o personagem.');
+            return true;
+        }
+        await enviar('🧮 Para alocar os pontos, use comandos como *!rpg distribuir velocidade 4*. Veja o estado com *!rpg distribuir*; para desistir, *!rpg cancelar*.');
+        return true;
+    }
 
     if (Date.now() > sessao.expira) {
         sessoes.delete(k);
@@ -199,8 +248,61 @@ async function tratarResposta(sock, msg, db, salvarDB, from, sender, texto) {
     if (sessao.etapa === 'sexo') {
         const r = validarSexo(t);
         if (r.erro) { await pedir(r.erro); return true; }
-        sessao.dados.sexo = r.valor; sessao.etapa = 'confirmar'; renovar();
+        sessao.dados.sexo = r.valor;
+        if (Number(sessao.universoId) === 2) {
+            sessao.etapa = 'pergunta';
+            sessao.indiceQuestao = 0;
+            sessao.respostas = [];
+            sessao.tracos = {};
+            renovar();
+            await pedir(promptQuestao(sessao, sender));
+            return true;
+        }
+        sessao.etapa = 'confirmar'; renovar();
         await pedir(promptEtapa(sessao, sender));
+        return true;
+    }
+
+    if (sessao.etapa === 'pergunta') {
+        const indice = sessao.indiceQuestao || 0;
+        const questao = CadastroJjk.questoes[indice];
+        const escolha = CadastroJjk.validarResposta(questao, t);
+        if (escolha < 0) {
+            await pedir(`❓ Resposta inválida. Escolha um número de 1 a ${questao.opcoes.length}.\n\n${promptQuestao(sessao, sender)}`);
+            return true;
+        }
+        sessao.respostas[indice] = escolha;
+        sessao.tracos = CadastroJjk.pontuarRespostas(sessao.respostas);
+        if (indice + 1 < CadastroJjk.questoes.length) {
+            sessao.indiceQuestao = indice + 1;
+            renovar();
+            await pedir(promptQuestao(sessao, sender));
+            return true;
+        }
+
+        const resultado = CadastroJjk.classificarCla(sessao.tracos);
+        if (!resultado.primeiro) {
+            sessoes.delete(k);
+            await pedir('⚠️ Não consegui determinar seu clã. O cadastro foi cancelado sem gravar o personagem; use *!rpg cadastrar* para tentar novamente.');
+            return true;
+        }
+        sessao.dados.cla = resultado.primeiro.cla.id;
+        sessao.etapa = 'distribuir';
+        sessao.expira = Date.now() + 10 * 60 * 1000 + 60000;
+        const uni = Universos.obterUniverso(sessao.universoId);
+        const ctxDistribuicao = {
+            sock, msg, from, sender, isGroup: true, db, salvarDB,
+            u: db.usuarios[sender], universoId: sessao.universoId, universo: uni, personagem: null,
+            responder: (txt, extra = {}) => sock.sendMessage(from, { text: txt, ...extra }, { quoted: msg })
+        };
+        const textoDistribuicao = Distribuir.iniciar(
+            ctxDistribuicao,
+            sessao.dados,
+            sessao.tracos,
+            sessao,
+            { validarNome, aoConcluir: () => sessoes.delete(k) }
+        );
+        await pedir(`${textoResultadoCla(resultado, sessao.tracos)}\n\n${textoDistribuicao}`);
         return true;
     }
 
