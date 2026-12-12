@@ -57,6 +57,7 @@ const UNIVERSOS = {
         ],
         arquivo_lore: 'jjk_lore',
         arquivo_mundo: 'jjk_mundo',
+        arquivo_duelo: 'jjk_duelo',
         arquivo_pocoes: 'jjk_graus',      // materiais e fórmulas de promoção, reaproveitando o contrato do inventário
         atributos_ampliados: true,        // 13 atributos (escala 0–300); os 4 básicos do motor viram derivados
         arquivo_atributos: 'jjk_atributos',

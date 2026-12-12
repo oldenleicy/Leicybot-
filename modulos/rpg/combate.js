@@ -28,6 +28,7 @@ const CONFIG = {
     afinidade: { vantagem: 1.2, desvantagem: 0.85 },
     status: { marcado: 1.25, enfraquecido: 0.7, foco: 1.2 },
     efeito_por_patamar: 0.15,                              // escudo/cura crescem 15% por patamar
+    jjk: { sensacao_por_ponto: 0.001, sensacao_reacao_max: 0.15 },
     rating: { k: 24, minimo: 100 }
 };
 
@@ -60,7 +61,18 @@ function montarCombatente(personagem, dadosDuelo) {
     const a = Jogador.atributosBasicos(personagem);
     const pat = personagem.patamar || 0;
     const hpMax = arred(CONFIG.hp.base + CONFIG.hp.por_forca * (a.forca || 0) + CONFIG.hp.por_espirito * (a.espirito || 0) + CONFIG.hp.por_patamar * pat);
-    const enMax = arred(CONFIG.energia.base + CONFIG.energia.por_espirito * (a.espirito || 0) + CONFIG.energia.por_patamar * pat);
+    const voto = dadosDuelo && dadosDuelo.votos && personagem.voto ? (dadosDuelo.votos[personagem.voto] || null) : null;
+    const limitesVoto = voto && voto.limites ? voto.limites : {};
+    const enMaxBase = arred(CONFIG.energia.base + CONFIG.energia.por_espirito * (a.espirito || 0) + CONFIG.energia.por_patamar * pat);
+    const enMax = Math.max(5, arred(enMaxBase * (limitesVoto.energia_max_mult || 1)));
+    const attrs = { forca: a.forca || 0, agilidade: a.agilidade || 0, mente: a.mente || 0, espirito: a.espirito || 0 };
+    if (Number(personagem.universo) === 2) {
+        const brutos = personagem.atributos || {};
+        const divisorAtributos = (Jogador.dadosAtributos(personagem.universo) || {}).divisor || 1;
+        attrs.velocidade = Number(brutos.velocidade) || 0;
+        attrs.armas = (Number(brutos.armas) || 0) / divisorAtributos;
+        attrs.sensacao = Number(brutos.sensacao) || 0;
+    }
     const habilidades = (dadosDuelo && dadosDuelo.habilidades && personagem.caminho
         ? (dadosDuelo.habilidades[personagem.caminho] || []) : [])
         .filter(h => (h.min_patamar || 0) <= pat);
@@ -69,11 +81,12 @@ function montarCombatente(personagem, dadosDuelo) {
         nome: personagem.nome,
         caminho: personagem.caminho || null,
         patamar: pat,
-        attrs: { forca: a.forca || 0, agilidade: a.agilidade || 0, mente: a.mente || 0, espirito: a.espirito || 0 },
+        attrs,
         rating: personagem.rating || 1000,
         hpMax, hp: hpMax,
         enMax, en: enMax,
         habilidades,
+        voto,
         status: { marcado: 0, enfraquecido: 0, escudo: 0, foco: 0 }
     };
 }
@@ -84,7 +97,17 @@ function acoesDe(c) {
         id: `hab_${h.id}`, nome: h.nome, emoji: h.emoji, tipo: h.tipo,
         atributo: h.atributo, mult: h.mult || 0, custo: h.custo, efeitos: h.efeitos || {}, desc: h.desc
     }));
-    return [...ACOES_BASE, ...habs];
+    const limites = c.voto && c.voto.limites ? c.voto.limites : {};
+    const tiposProibidos = limites.tipos_acao_proibidos || [];
+    const idsProibidos = limites.acoes_proibidas || [];
+    return [...ACOES_BASE, ...habs]
+        .filter(a => !tiposProibidos.includes(a.tipo) && !idsProibidos.includes(a.id))
+        .map(a => {
+            if (a.id.startsWith('hab_') && limites.custo_habilidade_mult) {
+                return { ...a, custo: arred(a.custo * limites.custo_habilidade_mult) };
+            }
+            return a;
+        });
 }
 
 // ── Fórmulas de dano ────────────────────────────────────────────
@@ -95,7 +118,9 @@ function poder(c, atributo) {
 
 function mitigacao(defensor, tipo) {
     const stat = tipo === 'espiritual' ? defensor.attrs.espirito : defensor.attrs.forca;
-    return Math.floor(CONFIG.mitigacao.por_ponto * stat) + CONFIG.mitigacao.por_patamar * defensor.patamar;
+    const base = Math.floor(CONFIG.mitigacao.por_ponto * stat) + CONFIG.mitigacao.por_patamar * defensor.patamar;
+    const mult = defensor.voto && defensor.voto.efeitos ? (defensor.voto.efeitos.mitigacao_mult || 1) : 1;
+    return Math.floor(base * mult);
 }
 
 // ×1,2 / ×0,85 / ×1 conforme a tabela de vantagens do universo (sem caminho = neutro).
@@ -112,6 +137,10 @@ function danoBase(atacante, acao) {
     let v = poder(atacante, acao.atributo) * acao.mult;
     if (atacante.status.foco > 0) v *= CONFIG.status.foco;
     if (atacante.status.enfraquecido > 0) v *= CONFIG.status.enfraquecido;
+    const efeitos = atacante.voto && atacante.voto.efeitos ? atacante.voto.efeitos : {};
+    v *= efeitos.dano_saida_mult || 1;
+    if (efeitos.dano_tipo === acao.tipo) v *= efeitos.dano_tipo_mult || 1;
+    if (acao.id.startsWith('hab_')) v *= efeitos.dano_habilidade_mult || 1;
     return v;
 }
 
@@ -120,13 +149,15 @@ function calcularDano(atacante, defensor, acao, multReacao, vantagens) {
     const bruto = danoBase(atacante, acao);
     if (bruto <= 0) return 0;
     const marcado = defensor.status.marcado > 0 ? CONFIG.status.marcado : 1;
-    const valor = arred(bruto * afinidade(atacante, defensor, vantagens) * marcado * multReacao) - mitigacao(defensor, acao.tipo);
+    const sensacao = Math.min(CONFIG.jjk.sensacao_reacao_max, Math.max(0, defensor.attrs.sensacao || 0) * CONFIG.jjk.sensacao_por_ponto);
+    const valor = arred(bruto * afinidade(atacante, defensor, vantagens) * marcado * multReacao * (1 - sensacao)) - mitigacao(defensor, acao.tipo);
     return Math.max(1, valor);
 }
 
 // Contra-ataque: golpe do defensor × devolve, sem status, contra a mitigação física do alvo.
 function danoContra(defensor, atacante, reacao, vantagens) {
-    const bruto = poder(defensor, 'forca') * reacao.contra.devolve * afinidade(defensor, atacante, vantagens);
+    const multVoto = defensor.voto && defensor.voto.efeitos ? (defensor.voto.efeitos.contraataque_mult || 1) : 1;
+    const bruto = poder(defensor, 'forca') * reacao.contra.devolve * afinidade(defensor, atacante, vantagens) * multVoto;
     return Math.max(1, arred(bruto) - mitigacao(atacante, 'fisico'));
 }
 
@@ -142,7 +173,12 @@ function podeAgir(c, acao) {
 
 // Reações que o defensor pode pagar agora.
 function reacoesDisponiveis(defensor) {
-    return REACOES.filter(r => defensor.en >= r.custo);
+    return REACOES.filter(r => podeUsarReacao(defensor, r));
+}
+
+function podeUsarReacao(defensor, reacao) {
+    const proibidas = defensor.voto && defensor.voto.limites ? (defensor.voto.limites.reacoes_proibidas || []) : [];
+    return defensor.en >= reacao.custo && !proibidas.includes(reacao.id);
 }
 
 // Prévia para o prompt do defensor: o que cada reação resultaria contra ESTE ataque.
@@ -152,7 +188,8 @@ function previaReacoes(atacante, defensor, acao, vantagens) {
         const contraFunciona = !!(r.contra && r.contra.tipos.includes(acao.tipo));
         return {
             reacao: r,
-            usavel: defensor.en >= r.custo,
+            usavel: podeUsarReacao(defensor, r),
+            proibida: !!(defensor.voto && defensor.voto.limites && (defensor.voto.limites.reacoes_proibidas || []).includes(r.id)),
             sofre,
             devolve: contraFunciona ? danoContra(defensor, atacante, r, vantagens) : 0,
             contraFalha: !!(r.contra && !contraFunciona),
@@ -299,7 +336,7 @@ function calcularRating(ratingA, ratingB, resultadoA) {
 module.exports = {
     CONFIG, ACOES_BASE, REACOES,
     montarCombatente, acoesDe, poder, mitigacao, afinidade, danoBase, calcularDano, danoContra,
-    podeAgir, reacoesDisponiveis, previaReacoes, previaAcoes,
+    podeAgir, reacoesDisponiveis, podeUsarReacao, previaReacoes, previaAcoes,
     regenerarTurno, resolverAcaoUtil, resolverAtaque,
     vencedorPorLimite, calcularRating
 };

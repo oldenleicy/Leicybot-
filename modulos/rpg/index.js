@@ -1,7 +1,7 @@
 // modulos/rpg/index.js
 // Roteador do modo RPG: !universo, !menurpg e os subcomandos de !rpg.
 //
-// COMO AS PRÓXIMAS ENTREGAS ENCAIXAM (sem mexer neste arquivo):
+// COMO AS PRÓXIMAS ENTREGAS ENCAIXAM:
 // cada subcomando abaixo aponta para um módulo (arquivo) que ainda pode não
 // existir. Quando o arquivo é adicionado à pasta, o subcomando passa a funcionar
 // e aparece sozinho no !menurpg. Contrato de cada módulo:
@@ -47,6 +47,7 @@ const SUBCOMANDOS = {
     recusar:    { arquivo: 'duelos',     personagem: false, universo: false, uso: 'recusar',            desc: 'Recusar um desafio de duelo.' },
     acao:       { arquivo: 'duelos',     personagem: false, universo: false, uso: 'acao [n]',           desc: 'Escolher sua ação no duelo.' },
     desistir:   { arquivo: 'duelos',     personagem: false, universo: false, uso: 'desistir',           desc: 'Desistir do duelo em andamento.' },
+    voto:       { arquivo: 'votos',      personagem: true,  uso: 'voto [id|aceitar]', desc: 'Assumir um Voto Vinculante em Jujutsu Kaisen.' },
     rank:       { arquivo: 'ranking',    personagem: false, uso: 'rank [tipo] [global]', desc: 'Rankings do universo (poder, duelos, missões...).' },
     cla:        { arquivo: 'cla',        personagem: false, uso: 'cla [lista|nome]',    desc: 'Listar e consultar os clãs de Jujutsu Kaisen.' },
     distribuir: { arquivo: 'distribuir', personagem: false, universo: false, uso: 'distribuir [atributo] [pontos]', desc: 'Distribuir os 20 pontos livres depois de escolher o clã.' }
