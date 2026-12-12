@@ -6,8 +6,8 @@
 //
 //  • Dedicação  — pontos ganhos ao agir, com teto diário e bônus por dias seguidos.
 //                 Cada patamar exige uma dedicação acumulada mínima.
-//  • Digestão   — (personagem.maestria, 0-100) sobe ao "atuar" o papel do caminho.
-//                 Sem digestão completa não se avança normalmente.
+//  • Digestão/domínio — (personagem.maestria, 0-100) sobe ao atuar o papel da linha.
+//                 No U1 é digestão de poção; no JJK é domínio da especialização.
 //  • Instabilidade — consequência de avançar sem digerir (avancar forcar). Passa
 //                 com o tempo; ao estourar 100 o personagem perde o controle por 12 h.
 //
@@ -15,9 +15,8 @@
 // (registrarDedicacao, adicionarDigestao, rendimento, semControle...) são para as
 // próximas entregas (missões, exploração, duelos) usarem os mesmos limites.
 //
-// Hoje só o universo 1 tem caminhos/poções (dados/lotm_*.js). Nos universos 2 e 3,
-// !rpg treinar já funciona para atributos e dedicação; caminho/avancar/atuação
-// chegam junto com o conteúdo de cada um.
+// O universo 1 usa poções (dados/lotm_*.js); o 2 usa graus e materiais de avanço
+// (dados/jjk_*.js). Os dois reutilizam o motor de treino e dedicação.
 
 const Universos = require('./universos');
 const Jogador = require('./jogador');
@@ -220,6 +219,10 @@ function nomeAtributo(chave) {
     return a ? `${a.emoji} ${a.nome}` : chave;
 }
 
+function rotuloAtributoCaminho(universoId, chave) {
+    return Number(universoId) === 2 ? Jogador.rotuloAtributo(universoId, chave) : nomeAtributo(chave);
+}
+
 // Teto e custo de treino de UM atributo: universos com atributos ampliados (Jujutsu Kaisen)
 // têm regra própria por atributo; os demais usam a regra antiga (por patamar).
 function tetoDoFoco(p, foco) {
@@ -233,32 +236,35 @@ function custoDoFoco(p, valor) {
 }
 
 async function cmdCaminho(ctx, args, regras) {
-    const { personagem: p, universo, db, salvarDB, responder } = ctx;
+    const { personagem: p, universo, universoId, db, salvarDB, responder } = ctx;
     const caminhos = regras.lore.caminhos;
+    const ehJjk = Number(universoId) === 2;
 
     if (p.caminho) {
         const atual = caminhos.find(c => c.id === p.caminho);
         const titulo = atual && atual.sequencias[Math.min(p.patamar || 0, atual.sequencias.length - 1)];
-        return responder(`🧬 Você segue o *${atual ? atual.nome : p.caminho}*${titulo ? ` — ${Universos.rotuloPatamar(universo.id, p)}: *${titulo}*` : ''}.\n\nA escolha do caminho é definitiva. Continue sua jornada com *!rpg treinar* e *!rpg avancar*.`);
+        return responder(`🧬 Você segue ${ehJjk ? 'a especialização' : 'o caminho'} *${atual ? atual.nome : p.caminho}*${titulo ? ` — ${Universos.rotuloPatamar(universo.id, p)}: *${titulo}*` : ''}.\n\nA escolha é definitiva. Continue sua jornada com *!rpg treinar* e *!rpg avancar*.`);
     }
 
     const escolhaTxt = args.filter(a => semAcento(a) !== 'confirmar').join(' ');
     const confirmou = args.some(a => semAcento(a) === 'confirmar');
 
     if (!escolhaTxt) {
-        let t = '🧬 *ESCOLHA O SEU CAMINHO*\n\nCada caminho é uma escada de dez degraus. Você começa na *Sequência 9*.\n';
+        let t = ehJjk
+            ? '🧬 *ESCOLHA A SUA ESPECIALIZAÇÃO*\n\nA especialização orienta seu treino de domínio. Você começa no *Grau 4*.\n'
+            : '🧬 *ESCOLHA O SEU CAMINHO*\n\nCada caminho é uma escada de dez degraus. Você começa na *Sequência 9*.\n';
         if (caminhos.length > 8) {
             // Muitos caminhos: lista compacta (os detalhes aparecem ao pedir um caminho específico).
             caminhos.forEach((c, i) => {
-                t += `\n*${i + 1}.* ${c.emoji ? c.emoji + ' ' : ''}${c.nome} · ${nomeAtributo(c.atributo_principal)}`;
+                t += `\n*${i + 1}.* ${c.emoji ? c.emoji + ' ' : ''}${c.nome} · ${rotuloAtributoCaminho(universoId, c.atributo_principal)}`;
             });
             t += '\n\nPara ver os detalhes de um caminho: *!rpg caminho [número ou nome]*\n⚠️ A escolha é *definitiva*.';
             return responder(t);
         }
         caminhos.forEach((c, i) => {
-            t += `\n*${i + 1}. ${c.nome}*\n_${c.estilo}_\n➔ Sequência 9: *${c.sequencias[0]}* · Foco: ${nomeAtributo(c.atributo_principal)}\n`;
+            t += `\n*${i + 1}. ${c.emoji ? c.emoji + ' ' : ''}${c.nome}*\n_${c.estilo}_\n➔ ${ehJjk ? 'Grau 4' : 'Sequência 9'}: *${c.sequencias[0]}* · Foco: ${rotuloAtributoCaminho(universoId, c.atributo_principal)}\n`;
         });
-        t += '\nPara escolher: *!rpg caminho [número ou nome]*\n⚠️ A escolha é *definitiva*.';
+        t += `\nPara escolher: *!rpg caminho [número ou nome]*\n⚠️ A escolha é *definitiva*.${ehJjk ? ' Cada personagem também conserva a técnica herdada do seu clã.' : ''}`;
         return responder(t);
     }
 
@@ -266,17 +272,29 @@ async function cmdCaminho(ctx, args, regras) {
     if (!caminho) return responder('❓ Não encontrei esse caminho. Veja a lista com *!rpg caminho* e escolha pelo número ou pelo nome.');
 
     if (!confirmou) {
-        return responder(`🧬 *${caminho.nome}*\n\n_${caminho.estilo}_\n\n➔ Você começa como *${caminho.sequencias[0]}* (Sequência 9)\n➔ Foco: ${nomeAtributo(caminho.atributo_principal)} (+2 de bônus)\n➔ Escada: ${caminho.sequencias.join(' → ')}\n\n⚠️ A escolha é *definitiva*. Para confirmar:\n*!rpg caminho ${caminho.id} confirmar*`);
+        const comeco = ehJjk ? `*${Universos.rotuloPatamar(universoId, p)} — ${caminho.sequencias[0]}*` : `*${caminho.sequencias[0]}* (Sequência 9)`;
+        const foco = ehJjk
+            ? `${rotuloAtributoCaminho(universoId, caminho.atributo_principal)} · o domínio cresce ao treinar atuação`
+            : `${nomeAtributo(caminho.atributo_principal)} (+2 de bônus)`;
+        const escada = ehJjk
+            ? `Grau 4 → Grau 3 → Grau 2 → Grau 1 → Grau Especial`
+            : caminho.sequencias.join(' → ');
+        return responder(`🧬 *${caminho.nome}*\n\n_${caminho.estilo}_\n\n➔ Você começa como ${comeco}\n➔ Foco: ${foco}\n➔ Progressão: ${escada}\n\n⚠️ A escolha é *definitiva*. Para confirmar:\n*!rpg caminho ${caminho.id} confirmar*`);
     }
 
     p.caminho = caminho.id;
     p.patamar = 0;
     p.maestria = 0;
     garantirProgressao(p);
-    const chaveBonus2 = Jogador.chaveBonus(p, caminho.atributo_principal);
-    p.atributos[chaveBonus2] = (p.atributos[chaveBonus2] || 0) + 2;
+    if (!ehJjk) {
+        const chaveBonus2 = Jogador.chaveBonus(p, caminho.atributo_principal);
+        p.atributos[chaveBonus2] = (p.atributos[chaveBonus2] || 0) + 2;
+    }
     salvarDB(db);
 
+    if (ehJjk) {
+        return responder(`🌀 *Especialização escolhida: ${caminho.nome}!*\n\nVocê permanece no *Grau 4*. O foco desta linha é ${rotuloAtributoCaminho(universoId, caminho.atributo_principal)}.\n➔ Desenvolva o domínio com *!rpg treinar atuacao*.\n➔ Missões e exorcismos fornecem materiais e contam para o exame de promoção.\n➔ A técnica herdada do seu clã continua registrada separadamente.`);
+    }
     return responder(`🧪 Você bebe a poção da *Sequência 9* — *${caminho.sequencias[0]}* — e a névoa responde.\n\n🧬 *${caminho.nome}* escolhido!\n${nomeAtributo(caminho.atributo_principal)} +2\n\nA poção ainda precisa ser *digerida*: viva o papel com *!rpg treinar atuacao*. Outros focos: *forca*, *agilidade*, *mente*, *espirito*.`);
 }
 
@@ -323,10 +341,12 @@ async function cmdTreinar(ctx, args, regras) {
     let caminho = null;
     if (ehAtuacao) {
         if (!regras) return responder('🎭 A atuação ainda não está disponível neste universo. Treine um atributo: *!rpg treinar forca*.');
-        if (!p.caminho) return responder('🎭 Para atuar você precisa de um caminho. Veja *!rpg caminho*.');
+        if (!p.caminho) return responder(`🎭 Para treinar atuação você precisa escolher ${Number(universoId) === 2 ? 'uma especialização' : 'um caminho'}. Veja *!rpg caminho*.`);
         caminho = regras.lore.caminhos.find(c => c.id === p.caminho);
         if ((p.maestria || 0) >= 100) {
-            return responder('🎭 Você já *digeriu* completamente esta poção. Reúna os ingredientes e use *!rpg avancar*.');
+            return responder(Number(universoId) === 2
+                ? '🎭 Você já completou o *domínio da técnica* desta etapa. Reúna materiais, conclua exorcismos, passe no exame e use *!rpg avancar*.'
+                : '🎭 Você já *digeriu* completamente esta poção. Reúna os ingredientes e use *!rpg avancar*.');
         }
     } else if ((p.atributos[foco] || 0) >= tetoDoFoco(p, foco)) {
         if (Universos.universoAmpliado(universoId)) {
@@ -356,8 +376,13 @@ async function cmdTreinar(ctx, args, regras) {
         const subiu = adicionarDigestao(p, CONFIG.atuacao.digestao * rend);
         const papel = regras.pocoes.papeis && regras.pocoes.papeis[p.caminho];
         const titulo = caminho.sequencias[Math.min(p.patamar || 0, caminho.sequencias.length - 1)];
-        corpo = `🎭 *ATUAÇÃO — ${titulo}*\n${papel ? `_${papel}_\n` : ''}\n➔ 🧪 Digestão: ${barra(p.maestria, 100)} *${p.maestria}%* (+${subiu})`;
-        if (p.maestria >= 100) corpo += '\n✨ *Digestão completa!* Agora é só reunir os ingredientes: *!rpg avancar*.';
+        if (Number(universoId) === 2) {
+            corpo = `🎭 *DOMÍNIO — ${caminho.nome} · ${titulo}*\n${papel ? `_${papel}_\n` : ''}\n➔ 🧿 Maestria: ${barra(p.maestria, 100)} *${p.maestria}%* (+${subiu})`;
+            if (p.maestria >= 100) corpo += '\n✨ *Domínio completo!* Reúna os materiais, conclua os exorcismos e faça a prova com *!rpg avancar exame*.';
+        } else {
+            corpo = `🎭 *ATUAÇÃO — ${titulo}*\n${papel ? `_${papel}_\n` : ''}\n➔ 🧪 Digestão: ${barra(p.maestria, 100)} *${p.maestria}%* (+${subiu})`;
+            if (p.maestria >= 100) corpo += '\n✨ *Digestão completa!* Agora é só reunir os ingredientes: *!rpg avancar*.';
+        }
     } else {
         const xpGanho = Math.round(CONFIG.treino.xp * rend);
         p.treino.xp[foco] = (p.treino.xp[foco] || 0) + xpGanho;
@@ -413,8 +438,112 @@ function aplicarAvanco(p, formula, caminho) {
     p.atributos[chaveBonus1] = (p.atributos[chaveBonus1] || 0) + 1;
 }
 
+function requisitosDaProvaJjk(personagem, prova) {
+    return Object.entries(prova || {}).map(([chave, minimo]) => ({
+        chave,
+        minimo,
+        atual: Jogador.valorAtributoParaRequisito(personagem, chave)
+    }));
+}
+
+async function cmdAvancarJjk(ctx, args, regras) {
+    const { personagem: p, universoId, db, salvarDB, responder } = ctx;
+    const agora = Date.now();
+    garantirProgressao(p);
+    sincronizarInstabilidade(p, agora);
+    if (semControle(p, agora) > 0) return responder(avisoSemControle(p, agora));
+    const dadosGraus = regras.pocoes;
+    const lore = regras.lore;
+    const maximo = Number(dadosGraus.max_patamar) || 4;
+    const atual = Number(p.patamar) || 0;
+    if (!Number.isInteger(atual) || atual < 0 || atual > maximo) {
+        return responder('⚠️ Seu grau atual não é válido para promoção. Nenhum dado foi alterado.');
+    }
+    if (!p.caminho || !lore.caminhos.some(c => c.id === p.caminho)) {
+        return responder('🌀 Você ainda não escolheu uma especialização. Veja as opções com *!rpg caminho*.');
+    }
+    if (atual >= maximo) return responder('👑 Você alcançou o *Grau Especial*, o topo atual da progressão JJK.');
+
+    const alvo = atual + 1;
+    const caminho = lore.caminhos.find(c => c.id === p.caminho);
+    const formula = dadosGraus.formulas[p.caminho] && dadosGraus.formulas[p.caminho][atual];
+    if (!formula || !Array.isArray(formula.ingredientes) || formula.ingredientes.length === 0) {
+        return responder('⚠️ Não encontrei os materiais dessa promoção. O cadastro não foi alterado.');
+    }
+    if (!p.inventario || typeof p.inventario !== 'object') p.inventario = {};
+    if (!p.exames_aprovados || typeof p.exames_aprovados !== 'object') p.exames_aprovados = {};
+    const prova = dadosGraus.provas && dadosGraus.provas[alvo];
+    const atributosProva = ['forca', 'agilidade', 'mente', 'espirito'];
+    if (!prova || atributosProva.some(chave => !Object.prototype.hasOwnProperty.call(prova, chave))) {
+        return responder('⚠️ A prova deste grau não está configurada com os quatro atributos derivados. Nenhum dado foi alterado.');
+    }
+    const requisitosProva = requisitosDaProvaJjk(p, prova);
+    const provaAprovada = requisitosProva.every(r => r.atual >= r.minimo);
+    const exameFeito = p.exames_aprovados[String(alvo)] === true;
+    const pedirExame = ['exame', 'prova', 'provas'].includes(semAcento((args || [])[0]));
+
+    const linhasProva = requisitosProva.map(r => {
+        const def = Universos.ATRIBUTOS.find(a => a.chave === r.chave) || { emoji: '', nome: r.chave };
+        return `${r.atual >= r.minimo ? '✅' : '❌'} ${def.emoji} ${def.nome}: ${r.atual}/${r.minimo}`;
+    });
+    if (pedirExame) {
+        if (exameFeito) return responder(`📋 Você já passou no exame para *${Universos.rotuloPatamar(universoId, { patamar: alvo, caminho: p.caminho })}*. Use *!rpg avancar* quando os outros requisitos estiverem completos.`);
+        if (!provaAprovada) {
+            return responder(`📝 *EXAME DE PROMOÇÃO — ${Universos.rotuloPatamar(universoId, { patamar: alvo, caminho: p.caminho })}*\n\nVocê ainda não atingiu as marcas do exame, que consulta os quatro atributos derivados:\n${linhasProva.join('\n')}\n\nTreine e tente novamente com *!rpg avancar exame*.`);
+        }
+        p.exames_aprovados[String(alvo)] = true;
+        salvarDB(db);
+        return responder(`✅ *EXAME APROVADO!*\n\nVocê passou nas provas de atributo para *${Universos.rotuloPatamar(universoId, { patamar: alvo, caminho: p.caminho })}*. A aprovação foi registrada; conclua os outros requisitos e use *!rpg avancar*.`);
+    }
+
+    if (semAcento((args || [])[0]) === 'forcar') {
+        return responder('🛑 A promoção JJK não pode ser forçada: domínio, dedicação, exorcismos, exame e materiais são todos obrigatórios.');
+    }
+
+    const dedicacao = (p.dedicacao && p.dedicacao.pontos) || 0;
+    const exorcismos = p.exorcismos_concluidos || 0;
+    const dedicacaoMin = dadosGraus.ded_min[alvo] || 0;
+    const exorcismosMin = dadosGraus.exorcismos_min[alvo] || 0;
+    const materiais = formula.ingredientes.map(item => ({
+        ...item,
+        nome: nomeIngrediente(regras, item.id),
+        tem: p.inventario[item.id] || 0
+    }));
+    const dominioOk = (p.maestria || 0) >= 100;
+    const dedicacaoOk = dedicacao >= dedicacaoMin;
+    const exorcismosOk = exorcismos >= exorcismosMin;
+    const materiaisOk = materiais.every(item => item.tem >= item.qtd);
+    const destino = Universos.rotuloPatamar(universoId, { patamar: alvo, caminho: p.caminho });
+
+    let texto = `🪜 *PROMOÇÃO JJK — ${Universos.rotuloPatamar(universoId, p)} → ${destino}*\n`;
+    texto += `🧬 Especialização: *${caminho.nome}*\n\n`;
+    texto += `${dominioOk ? '✅' : '❌'} Domínio da técnica: ${barra(p.maestria || 0, 100)} ${p.maestria || 0}/100\n`;
+    texto += `${dedicacaoOk ? '✅' : '❌'} Dedicação acumulada: ${dedicacao}/${dedicacaoMin}\n`;
+    texto += `${exorcismosOk ? '✅' : '❌'} Exorcismos concluídos: ${exorcismos}/${exorcismosMin}\n`;
+    texto += `${exameFeito ? '✅' : '❌'} Exame de atributos: ${exameFeito ? 'aprovado' : 'pendente'}\n`;
+    texto += '\n*Materiais de avanço:*\n';
+    materiais.forEach(item => { texto += `${item.tem >= item.qtd ? '✅' : '❌'} ${item.nome} ×${item.qtd} (${item.tem}/${item.qtd})\n`; });
+
+    if (!(dominioOk && dedicacaoOk && exorcismosOk && exameFeito && materiaisOk)) {
+        texto += `\nProva de atributos para o próximo grau:\n${linhasProva.join('\n')}`;
+        if (!exameFeito) texto += '\nQuando atingir as marcas, faça *!rpg avancar exame*.';
+        return responder(texto);
+    }
+
+    materiais.forEach(item => {
+        p.inventario[item.id] -= item.qtd;
+        if (p.inventario[item.id] <= 0) delete p.inventario[item.id];
+    });
+    p.patamar = alvo;
+    p.maestria = 0;
+    delete p.exames_aprovados[String(alvo)];
+    salvarDB(db);
+    return responder(`🎉 *PROMOÇÃO CONCLUÍDA!*\n\nVocê avançou para *${destino}* como especialista em *${caminho.nome}*.\n➔ Os materiais da prova foram consumidos.\n➔ O domínio da técnica volta a 0% para a próxima etapa.\n➔ O novo teto por grau já está ativo.\n\nContinue com *!rpg treinar*, missões e exorcismos.`);
+}
+
 async function cmdAvancar(ctx, args, regras) {
     const { personagem: p, universo, universoId, db, salvarDB, responder } = ctx;
+    if (Number(universoId) === 2) return cmdAvancarJjk(ctx, args, regras);
     const agora = Date.now();
     garantirProgressao(p);
     sincronizarInstabilidade(p, agora);
