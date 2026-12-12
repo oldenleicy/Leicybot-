@@ -36,7 +36,7 @@ const UNIVERSOS = {
         ],
         arquivo_lore: 'lotm_lore',
         arquivo_mundo: 'lotm_mundo',
-        arquivo_pocoes: 'lotm_pocoes',   // fórmulas e requisitos de avanço (só o universo 1 usa poções)
+        arquivo_pocoes: 'lotm_pocoes',   // fórmulas e requisitos de avanço do universo 1
         arquivo_duelo: 'lotm_duelo',     // habilidades e vantagens entre caminhos nos duelos
         // patamar 0 = Sequência 9 (a mais fraca) ... patamar 9 = Sequência 0
         rotuloPatamar: (p) => `Sequência ${Math.max(0, 9 - (p.patamar || 0))}`
@@ -57,6 +57,7 @@ const UNIVERSOS = {
         ],
         arquivo_lore: 'jjk_lore',
         arquivo_mundo: 'jjk_mundo',
+        arquivo_pocoes: 'jjk_graus',      // materiais e fórmulas de promoção, reaproveitando o contrato do inventário
         atributos_ampliados: true,        // 13 atributos (escala 0–300); os 4 básicos do motor viram derivados
         arquivo_atributos: 'jjk_atributos',
         rotuloPatamar: (p) => ['Grau 4', 'Grau 3', 'Grau 2', 'Grau 1', 'Grau Especial'][Math.min(p.patamar || 0, 4)]

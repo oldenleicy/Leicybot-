@@ -5,9 +5,9 @@
 // !rpg comprar [item] [qtd]    → compra um item da loja
 //
 // Itens ficam em personagem.inventario ({ [id]: quantidade }). Os ingredientes
-// de poção vêm de dados/lotm_pocoes.js; os consumíveis, de dados/lotm_mundo.js.
-// A loja NÃO vende ingredientes de poção: eles vêm de exploração e missões,
-// para a evolução depender de desempenho e dedicação.
+// de avanço vêm do módulo de progressão de cada universo; consumíveis, dos dados do mundo.
+// A loja NÃO vende esses materiais: eles vêm de exploração e missões, para a evolução
+// depender de desempenho e dedicação.
 
 const Universos = require('./universos');
 const Jogador = require('./jogador');
@@ -61,6 +61,7 @@ function lojaDoUniverso(dados) {
 
 async function cmdInventario(ctx, dados) {
     const { personagem: p, universo, responder } = ctx;
+    const tituloMateriais = universo.id === 2 ? 'Materiais de avanço' : 'Ingredientes';
     let t = `🎒 *INVENTÁRIO — ${p.nome}*\n${universo.moeda.emoji} *${universo.moeda.nome}:* ${p.moeda || 0}\n`;
 
     const ingredientes = Object.keys(p.inventario)
@@ -68,8 +69,8 @@ async function cmdInventario(ctx, dados) {
         .map(id => ({ id, ...dados.pocoes.ingredientes[id], qtd: p.inventario[id] }))
         .sort((a, b) => a.tier - b.tier || (a.tipo === 'principal' ? -1 : 1) - (b.tipo === 'principal' ? -1 : 1) || a.nome.localeCompare(b.nome));
 
-    t += '\n🌿 *Ingredientes*\n';
-    if (!ingredientes.length) t += '_nenhum ainda — explore (*!rpg explorar*) ou faça missões_\n';
+    t += `\n🌿 *${tituloMateriais}*\n`;
+    if (!ingredientes.length) t += `_nenhum ainda — explore (*!rpg explorar*) ou faça missões_\n`;
     ingredientes.forEach(i => { t += `${i.tipo === 'principal' ? '🌟' : '▫️'} ${i.nome} ×${i.qtd} _(tier ${i.tier})_\n`; });
 
     const consumiveis = consumiveisDoJogador(p, dados);
