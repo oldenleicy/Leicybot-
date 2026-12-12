@@ -13,7 +13,7 @@
 //  • Semanais: cada uma pode ser feita 1× por semana (semana começa na segunda).
 //  • História: em cadeia — a próxima só abre depois de concluir a anterior.
 //
-// Dados: dados/lotm_mundo.js (missões) e lotm_pocoes.js (ingredientes e "papéis").
+// Dados: dados/<universo>_mundo.js (missões) e o módulo de avanço do universo (materiais/papéis).
 
 const Universos = require('./universos');
 const Progressao = require('./progressao');
@@ -124,8 +124,14 @@ function textoLista(p, lista, universoId, universo) {
 
 // ── Opções de uma missão ────────────────────────────────────────
 
-// Rótulo do atributo exigido por uma opção (o universo 2 também exige atributos brutos, como Velocidade).
-const rotuloAtributo = (p, chave) => Jogador.rotuloAtributo(p.universo, chave);
+// No JJK, os quatro requisitos antigos do motor mostram valores derivados, não os brutos.
+const rotuloAtributo = (p, chave) => {
+    if (Number(p.universo) === 2) {
+        const derivado = Universos.ATRIBUTOS.find(a => a.chave === chave);
+        if (derivado) return `${derivado.emoji} ${derivado.nome}`;
+    }
+    return Jogador.rotuloAtributo(p.universo, chave);
+};
 
 // Estado de cada opção para ESTE personagem: { liberada, motivo? }.
 function avaliarOpcao(opcao, p) {
@@ -133,7 +139,7 @@ function avaliarOpcao(opcao, p) {
         return p.caminho ? { liberada: true } : { liberada: false, motivo: 'exige um caminho (*!rpg caminho*)' };
     }
     if (opcao.req) {
-        const atual = Jogador.valorAtributo(p, opcao.req.atributo);
+        const atual = Jogador.valorAtributoParaRequisito(p, opcao.req.atributo);
         if (atual < opcao.req.min) {
             return { liberada: false, motivo: `exige ${rotuloAtributo(p, opcao.req.atributo)} ${opcao.req.min} (você: ${atual})` };
         }
@@ -149,10 +155,10 @@ function textoOpcao(opcao, p, dados) {
     return opcao.texto;
 }
 
-function textoRecompensaOpcao(opcao) {
+function textoRecompensaOpcao(opcao, universoId) {
     const partes = [`${Math.round(opcao.mult * 100)}% da recompensa`];
     if (opcao.itens) partes.push('itens');
-    if (opcao.digestao) partes.push(`digestão +${opcao.digestao}`);
+    if (opcao.digestao) partes.push(Number(universoId) === 2 ? `domínio +${opcao.digestao}%` : `digestão +${opcao.digestao}`);
     return partes.join(' · ');
 }
 
@@ -163,7 +169,7 @@ function textoDecisao(missao, p, dados) {
     missao.opcoes.forEach((op, i) => {
         const av = avaliarOpcao(op, p);
         t += `\n*${i + 1}.* ${textoOpcao(op, p, dados)}\n`;
-        t += av.liberada ? `   ✅ ${textoRecompensaOpcao(op)}\n` : `   🔒 ${av.motivo}\n`;
+        t += av.liberada ? `   ✅ ${textoRecompensaOpcao(op, p.universo)}\n` : `   🔒 ${av.motivo}\n`;
     });
     t += '\nEscolha com *!rpg missao escolher [número]* · Desistir: *!rpg missao abandonar*';
     return t;
@@ -270,6 +276,7 @@ async function cmdEscolher(ctx, args, dados) {
     const moeda = Math.round(x.base.moeda * opcao.mult);
     const dedPedida = Math.round(x.base.ded * opcao.mult);
     const ganhos = {};
+    const exorcismoConcluido = !!x.exorcismo && opcao.exorcismo !== false;
     if (opcao.itens && x.base.itens) Object.keys(x.base.itens).forEach(id => { ganhos[id] = (ganhos[id] || 0) + x.base.itens[id]; });
     let principalId = null;
     if (x.base.principal && opcao.principal !== false && opcao.itens && p.caminho) {
@@ -282,6 +289,12 @@ async function cmdEscolher(ctx, args, dados) {
     Object.keys(ganhos).forEach(id => { p.inventario[id] = (p.inventario[id] || 0) + ganhos[id]; });
     let digestaoSubiu = 0;
     if (opcao.digestao && p.caminho) digestaoSubiu = Progressao.adicionarDigestao(p, opcao.digestao);
+
+    if (exorcismoConcluido) {
+        p.exorcismos_concluidos = (p.exorcismos_concluidos || 0) + 1;
+        if (!p.stats || typeof p.stats !== 'object') p.stats = {};
+        p.stats.exorcismos = (p.stats.exorcismos || 0) + 1;
+    }
 
     if (x.tipo === 'diaria') m.feitas_dia.push(x.id);
     else if (x.tipo === 'semanal') m.feitas_semana.push(x.id);
@@ -301,9 +314,14 @@ async function cmdEscolher(ctx, args, dados) {
         t += `🎭 Você agiu conforme o seu papel${papel ? `:\n_${papel}_` : '.'}\n\n`;
     }
     t += `➔ ${universo.moeda.emoji} +${moeda} ${universo.moeda.nome} · 🔥 Dedicação +${ded}\n`;
-    if (digestaoSubiu > 0) t += `➔ 🧪 Digestão +${digestaoSubiu}% (agora ${p.maestria}%)\n`;
+    if (exorcismoConcluido) t += `➔ 👻 Exorcismos concluídos: ${p.exorcismos_concluidos}\n`;
+    if (digestaoSubiu > 0) t += Number(ctx.universoId) === 2
+        ? `➔ 🧿 Domínio da técnica +${digestaoSubiu}% (agora ${p.maestria}%)\n`
+        : `➔ 🧪 Digestão +${digestaoSubiu}% (agora ${p.maestria}%)\n`;
     if (linhasItens.length) t += `\n${linhasItens.join('\n')}\n`;
-    if (principalId) t += '\n✨ O ingrediente principal do seu caminho foi a recompensa!';
+    if (principalId) t += Number(ctx.universoId) === 2
+        ? '\n✨ Um material da sua especialização foi a recompensa!'
+        : '\n✨ O ingrediente principal do seu caminho foi a recompensa!';
     if (ded < dedPedida) t += '\n😮‍💨 Limite diário de dedicação atingido: parte da dedicação foi perdida.';
     return responder(t.trim());
 }

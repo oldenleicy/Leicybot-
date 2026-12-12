@@ -9,7 +9,7 @@
 //                PRINCIPAL do seu caminho (expedição com eficiência < 1 conta meia;
 //                o rendimento reduzido do dia/instabilidade também reduz o progresso)
 //
-// Dados da região: dados/lotm_mundo.js. Ingredientes: dados/lotm_pocoes.js.
+// Dados da região: dados/<universo>_mundo.js. Materiais: módulo de avanço do universo.
 
 const Universos = require('./universos');
 const Progressao = require('./progressao');
@@ -81,7 +81,7 @@ function listarRegioes(ctx, dados) {
             return;
         }
         t += `   _${r.cena}_\n`;
-        t += `   ⏱️ ${r.duracao_min} min · custo ${custoTexto(universo, r.custo)} · ingredientes tier ${r.tier}\n`;
+        t += `   ⏱️ ${r.duracao_min} min · custo ${custoTexto(universo, r.custo)} · ${Number(universoId) === 2 ? 'materiais' : 'ingredientes'} tier ${r.tier}\n`;
         t += `   📈 Eficiência: *${Math.round(eficienciaNa(p, r) * 100)}%* (perigo ${r.perigo})\n`;
     });
     t += '\nPara partir: *!rpg explorar [número]* · Ao voltar: *!rpg coletar*';
@@ -202,11 +202,13 @@ async function cmdColetar(ctx, dados) {
     let t = `${regiao.emoji} *EXPEDIÇÃO CONCLUÍDA — ${regiao.nome}*\n\n${linhas.join('\n')}\n\n`;
     t += `➔ ${universo.moeda.emoji} +${moeda} ${universo.moeda.nome} · 🔥 Dedicação +${ded}\n`;
     if (principalId) {
-        t += `✨ *Achado raro!* O ingrediente principal do seu caminho respondeu ao chamado.\n`;
+        t += universo.id === 2
+            ? '✨ *Achado raro!* Um material de especialização respondeu ao chamado.\n'
+            : '✨ *Achado raro!* O ingrediente principal do seu caminho respondeu ao chamado.\n';
     } else if (p.caminho) {
-        t += `➔ Ingrediente raro do seu caminho: ${Math.min(CFG.pity_limite, Math.floor(p.pity[regiao.id]))}/${CFG.pity_limite} expedições aqui\n`;
+        t += `➔ ${universo.id === 2 ? 'Material raro da sua especialização' : 'Ingrediente raro do seu caminho'}: ${Math.min(CFG.pity_limite, Math.floor(p.pity[regiao.id]))}/${CFG.pity_limite} expedições aqui\n`;
     } else {
-        t += `➔ Escolha um caminho (*!rpg caminho*) para o ingrediente raro começar a aparecer.\n`;
+        t += `➔ Escolha ${universo.id === 2 ? 'uma especialização' : 'um caminho'} (*!rpg caminho*) para o material raro começar a aparecer.\n`;
     }
     if (rend < 1) t += `😮‍💨 Rendimento reduzido (${Math.round(rend * 100)}%) pelo limite diário ou pela instabilidade.\n`;
     return responder(t.trim());
