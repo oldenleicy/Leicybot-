@@ -48,7 +48,8 @@ const SUBCOMANDOS = {
     acao:       { arquivo: 'duelos',     personagem: false, universo: false, uso: 'acao [n]',           desc: 'Escolher sua ação no duelo.' },
     desistir:   { arquivo: 'duelos',     personagem: false, universo: false, uso: 'desistir',           desc: 'Desistir do duelo em andamento.' },
     rank:       { arquivo: 'ranking',    personagem: false, uso: 'rank [tipo] [global]', desc: 'Rankings do universo (poder, duelos, missões...).' },
-    cla:        { arquivo: 'cla',        personagem: false, uso: 'cla [lista|nome]',    desc: 'Listar e consultar os clãs de Jujutsu Kaisen.' }
+    cla:        { arquivo: 'cla',        personagem: false, uso: 'cla [lista|nome]',    desc: 'Listar e consultar os clãs de Jujutsu Kaisen.' },
+    distribuir: { arquivo: 'distribuir', personagem: false, universo: false, uso: 'distribuir [atributo] [pontos]', desc: 'Distribuir os 20 pontos livres depois de escolher o clã.' }
 };
 
 // Apelidos aceitos (já sem acento, minúsculos).

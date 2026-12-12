@@ -9,6 +9,7 @@
 // Usuários criados antes do RPG não têm o campo — garantirRpg() cria na hora (lazy).
 
 const { obterUniverso, normalizarId, ATRIBUTOS, carregarDados, listaAtributos } = require('./universos');
+const DadosClas = require('./dados/jjk_clas');
 
 // Dia (string) no fuso de Moçambique — mesmo helper do comandos.js, duplicado
 // aqui pro módulo ficar independente. Usado pelo teto diário de dedicação.
@@ -44,18 +45,25 @@ function criarPersonagem(universoId, dados = {}) {
     const energias = { atualizado_em: agora };
     uni.energias.forEach(e => { energias[e.chave] = e.max; });
 
-    // Universos clássicos: 4 atributos (5 cada). Universo 2: os 13 de dados/jjk_atributos.js
-    // (a entrega 7B faz o clã definir a base de cada um).
+    // Universos clássicos: 4 atributos (5 cada). No Universo 2, o clã define
+    // a base dos 13 atributos; cadastro antigo/sem clã mantém a base provisória.
     const dadosAtributos = uni.atributos_ampliados ? carregarDados(uni.id, 'atributos') : null;
     const baseInicial = dadosAtributos && typeof dadosAtributos.base_inicial === 'number' ? dadosAtributos.base_inicial : 5;
     const atributos = {};
-    listaAtributos(uni.id).forEach(a => { atributos[a.chave] = baseInicial; });
+    const cla = uni.id === 2 && dados.cla ? DadosClas.obterCla(dados.cla) : null;
+    if (uni.id === 2 && dados.cla && !cla) throw new Error(`Clã inválido: ${dados.cla}`);
+    if (cla) {
+        Object.assign(atributos, DadosClas.atributosIniciais(cla.id, listaAtributos(uni.id).map(a => a.chave)));
+    } else {
+        listaAtributos(uni.id).forEach(a => { atributos[a.chave] = baseInicial; });
+    }
 
     return {
         universo: uni.id,
         nome: dados.nome || 'Sem nome',
         idade: dados.idade !== undefined ? dados.idade : null,
         sexo: dados.sexo || null,
+        ...(cla ? { cla: cla.id, tecnica_herdada: cla.tecnica_herdada } : {}),
         criado_em: agora,
 
         caminho: null,          // escolhido DEPOIS do cadastro
