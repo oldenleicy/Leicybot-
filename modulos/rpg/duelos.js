@@ -132,7 +132,8 @@ function promptReacao(s) {
         linha += ` → sofre ${p.sofre}`;
         if (p.devolve) linha += ` e devolve ${p.devolve}`;
         if (p.contraFalha) linha += ' _(só contra ataque físico ou ágil)_';
-        if (!p.usavel) linha += ' 🔒 sem energia';
+        if (p.proibida) linha += ' 🔒 proibida pelo Voto Vinculante';
+        else if (!p.usavel) linha += ' 🔒 sem energia';
         t += `${linha}\n`;
     });
     t += '\nUse *!rpg acao [número]*';
@@ -279,18 +280,24 @@ async function iniciarDuelo(s) {
     });
     const a = s.jogadores.a.c;
     const b = s.jogadores.b.c;
-    // quem age primeiro: maior agilidade; empate → maior rating; empate total → o desafiado
-    // (quem age primeiro leva uma pequena vantagem, então no empate quem desafiou cede a vez)
+    // JJK usa Velocidade bruta; os outros universos preservam a regra de Agilidade.
+    // Empate → maior rating; empate total → o desafiado (o desafiante cede a vez).
     let motivoOrdem;
-    if (a.attrs.agilidade !== b.attrs.agilidade) { s.atacante = a.attrs.agilidade > b.attrs.agilidade ? 'a' : 'b'; motivoOrdem = 'maior agilidade'; }
+    const atributoIniciativa = Number(s.universoId) === 2 ? 'velocidade' : 'agilidade';
+    const valorIniciativaA = a.attrs[atributoIniciativa] || 0;
+    const valorIniciativaB = b.attrs[atributoIniciativa] || 0;
+    if (valorIniciativaA !== valorIniciativaB) { s.atacante = valorIniciativaA > valorIniciativaB ? 'a' : 'b'; motivoOrdem = atributoIniciativa === 'velocidade' ? 'maior Velocidade' : 'maior Agilidade'; }
     else if (a.rating !== b.rating) { s.atacante = a.rating > b.rating ? 'a' : 'b'; motivoOrdem = 'maior rating'; }
     else { s.atacante = 'b'; motivoOrdem = 'foi desafiado'; }
     s.rodada = 1;
 
     const primeiro = s.jogadores[s.atacante].c.nome;
+    const textoVoto = c => c.voto
+        ? `\n🧷 *${c.nome} — ${c.voto.nome}*\n✅ ${c.voto.beneficio}\n⚠️ ${c.voto.restricao}`
+        : '';
     const cab = `⚔️ *DUELO INICIADO!* ${s.universo.emoji}\n*${a.nome}* 🆚 *${b.nome}*\n` +
         `${s.ranked ? '🏅 Valendo rating' : '🎗️ Amistoso (sem rating)'} · ${Combate.CONFIG.rodadas_max} rodadas · ${Combate.CONFIG.prazo_s}s por jogada\n` +
-        `Tudo à vista e sem sorte: vence quem gerencia melhor energia e escolhas.\n*${primeiro}* age primeiro (${motivoOrdem}).`;
+        `Tudo à vista e sem sorte: vence quem gerencia melhor energia e escolhas.${textoVoto(a)}${textoVoto(b)}\n\n*${primeiro}* age primeiro (${motivoOrdem}).`;
     return iniciarTurno(s, cab);
 }
 
@@ -416,7 +423,9 @@ async function cmdAcao(ctx, args) {
     const reacoes = Combate.REACOES;
     if (!n || n < 1 || n > reacoes.length) return responder(`❓ Escolha um número de 1 a ${reacoes.length}: *!rpg acao [número]*.`);
     const reacao = reacoes[n - 1];
-    if (ator.c.en < reacao.custo) {
+    if (!Combate.podeUsarReacao(ator.c, reacao)) {
+        const proibida = ator.c.voto && ator.c.voto.limites && (ator.c.voto.limites.reacoes_proibidas || []).includes(reacao.id);
+        if (proibida) return responder(`🧷 Seu Voto Vinculante impede a reação ${reacao.nome}. Escolha outra reação.`);
         return responder(`😮‍💨 Energia insuficiente para ${reacao.nome}: custa ⚡${reacao.custo} e você tem ⚡${ator.c.en}. Escolha outra reação.`);
     }
     ator.timeouts = 0;
