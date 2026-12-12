@@ -185,7 +185,8 @@ function tetoAtributo(personagem, chave) {
     const doGrau = tetosGrau[Math.min(personagem.patamar || 0, tetosGrau.length - 1)];
     const nivel = typeof dados.nivelDoAtributo === 'function' ? dados.nivelDoAtributo(personagem, chave) : 'padrao';
     const doNivel = dados.teto_nivel[nivel] !== undefined ? dados.teto_nivel[nivel] : dados.teto_nivel.padrao;
-    return Math.min(doGrau, doNivel);
+    const especial = typeof dados.tetoEspecial === 'function' ? dados.tetoEspecial(personagem, chave) : null;
+    return Math.min(doGrau, doNivel, Number.isFinite(especial) ? especial : Infinity);
 }
 
 // XP de treino para subir 1 ponto, partindo do valor atual (universo 2). null nos clássicos.

@@ -11,6 +11,8 @@
 //
 // Para balancear mexa só nos números deste arquivo.
 
+const Clas = require('./jjk_clas');
+
 module.exports = {
     // ── Escala ──────────────────────────────────────────────────
     divisor: 5,               // básico = (média ponderada dos brutos) ÷ 5
@@ -22,9 +24,13 @@ module.exports = {
     teto_por_grau: [40, 70, 100, 130, 150],              // índice = patamar (Grau 4 ... Grau Especial)
     teto_nivel: { dom: 150, padrao: 100, limitado: 80 }, // Dom / Padrão / Limitado (o clã marca cada atributo)
 
-    // Nível do atributo para o personagem. Até a entrega 7B (clãs) todos são 'padrao'.
-    nivelDoAtributo(personagem, chave) { // eslint-disable-line no-unused-vars
-        return 'padrao';
+    // O nível e os tetos especiais vêm do clã; personagens antigos/sem clã
+    // continuam no padrão até a migração de cadastro da entrega 7C.
+    nivelDoAtributo(personagem, chave) {
+        return Clas.nivelDoAtributo(personagem && personagem.cla, chave);
+    },
+    tetoEspecial(personagem, chave) {
+        return Clas.tetoEspecial(personagem && personagem.cla, chave);
     },
 
     // ── Treino ──────────────────────────────────────────────────
