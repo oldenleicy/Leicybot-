@@ -69,6 +69,7 @@ function criarPersonagem(universoId, dados = {}) {
         caminho: null,          // escolhido DEPOIS do cadastro
         patamar: 0,             // índice crescente (maior = mais forte); o rótulo vem de universos.rotuloPatamar
         maestria: 0,            // digestão (U1), progresso do grau (U2), treino (U3)
+        voto: null,             // id do Voto Vinculante assumido (universo 2)
         dedicacao: { pontos: 0, hoje: 0, dia: '', streak: 0 },
 
         energias,
@@ -164,6 +165,16 @@ function valorAtributo(personagem, chave) {
     return numero(atributosBasicos(personagem)[chave]);
 }
 
+// Requisitos legados de missões/provas usam os 4 derivados no JJK; os demais
+// atributos continuam consultando o valor bruto. Os universos clássicos não mudam.
+function valorAtributoParaRequisito(personagem, chave) {
+    if (personagem && Number(personagem.universo) === 2) {
+        const derivados = atributosBasicos(personagem);
+        if (Object.prototype.hasOwnProperty.call(derivados, chave)) return numero(derivados[chave]);
+    }
+    return valorAtributo(personagem, chave);
+}
+
 // Definição do atributo no universo: { chave, nome, emoji, ... } ou null.
 function defAtributo(universoId, chave) {
     return listaAtributos(universoId).find(a => a.chave === chave)
@@ -223,6 +234,6 @@ module.exports = {
     obterDataMaputo, garantirRpg,
     obterPersonagem, temPersonagem, criarPersonagem, registrarPersonagem,
     maximoEnergia, regenerarEnergias, calcularPoder,
-    dadosAtributos, atributosBasicos, valorAtributo, defAtributo, rotuloAtributo,
+    dadosAtributos, atributosBasicos, valorAtributo, valorAtributoParaRequisito, defAtributo, rotuloAtributo,
     somaAtributos, tetoAtributo, custoAtributo, chaveBonus
 };
