@@ -220,6 +220,18 @@ function nomeAtributo(chave) {
     return a ? `${a.emoji} ${a.nome}` : chave;
 }
 
+// Teto e custo de treino de UM atributo: universos com atributos ampliados (Jujutsu Kaisen)
+// têm regra própria por atributo; os demais usam a regra antiga (por patamar).
+function tetoDoFoco(p, foco) {
+    const teto = Jogador.tetoAtributo(p, foco);
+    return teto !== null ? teto : tetoAtributo(p);
+}
+
+function custoDoFoco(p, valor) {
+    const custo = Jogador.custoAtributo(p, valor);
+    return custo !== null ? custo : custoAtributo(valor);
+}
+
 async function cmdCaminho(ctx, args, regras) {
     const { personagem: p, universo, db, salvarDB, responder } = ctx;
     const caminhos = regras.lore.caminhos;
@@ -261,7 +273,8 @@ async function cmdCaminho(ctx, args, regras) {
     p.patamar = 0;
     p.maestria = 0;
     garantirProgressao(p);
-    p.atributos[caminho.atributo_principal] = (p.atributos[caminho.atributo_principal] || 0) + 2;
+    const chaveBonus2 = Jogador.chaveBonus(p, caminho.atributo_principal);
+    p.atributos[chaveBonus2] = (p.atributos[chaveBonus2] || 0) + 2;
     salvarDB(db);
 
     return responder(`🧪 Você bebe a poção da *Sequência 9* — *${caminho.sequencias[0]}* — e a névoa responde.\n\n🧬 *${caminho.nome}* escolhido!\n${nomeAtributo(caminho.atributo_principal)} +2\n\nA poção ainda precisa ser *digerida*: viva o papel com *!rpg treinar atuacao*. Outros focos: *forca*, *agilidade*, *mente*, *espirito*.`);
@@ -269,10 +282,20 @@ async function cmdCaminho(ctx, args, regras) {
 
 // ── !rpg treinar ────────────────────────────────────────────────
 
-const FOCOS = {
-    forca: 'forca', agilidade: 'agilidade', mente: 'mente', espirito: 'espirito',
-    atuacao: 'atuacao', atuar: 'atuacao'
-};
+// Foco do treino: um atributo do universo (id, nome completo ou apelido) ou a atuação.
+function resolverFoco(universoId, args) {
+    const texto = semAcento((args || []).join(' ')).replace(/[^a-z0-9]/g, '');
+    if (!texto) return null;
+    if (texto === 'atuacao' || texto === 'atuar') return 'atuacao';
+    return Universos.acharAtributo(universoId, texto);
+}
+
+function textoFocoInvalido(universoId) {
+    if (Universos.universoAmpliado(universoId)) {
+        return '❓ Foco inválido. Use *!rpg treinar [atributo]*, por exemplo *!rpg treinar velocidade* ou *!rpg treinar controle de energia*. Veja os nomes em *!rpg atributos*.';
+    }
+    return '❓ Foco inválido. Use *!rpg treinar [forca|agilidade|mente|espirito|atuacao]*.';
+}
 
 async function cmdTreinar(ctx, args, regras) {
     const { personagem: p, universo, universoId, db, salvarDB, responder } = ctx;
@@ -289,11 +312,11 @@ async function cmdTreinar(ctx, args, regras) {
     // foco do treino (padrão: atributo principal do caminho, ou força sem caminho)
     let foco;
     if (args[0]) {
-        foco = FOCOS[semAcento(args[0])];
-        if (!foco) return responder('❓ Foco inválido. Use *!rpg treinar [forca|agilidade|mente|espirito|atuacao]*.');
+        foco = resolverFoco(universoId, args);
+        if (!foco) return responder(textoFocoInvalido(universoId));
     } else {
         const caminho = regras && p.caminho && regras.lore.caminhos.find(c => c.id === p.caminho);
-        foco = caminho ? caminho.atributo_principal : 'forca';
+        foco = caminho ? Jogador.chaveBonus(p, caminho.atributo_principal) : 'forca';
     }
 
     const ehAtuacao = foco === 'atuacao';
@@ -305,7 +328,10 @@ async function cmdTreinar(ctx, args, regras) {
         if ((p.maestria || 0) >= 100) {
             return responder('🎭 Você já *digeriu* completamente esta poção. Reúna os ingredientes e use *!rpg avancar*.');
         }
-    } else if ((p.atributos[foco] || 0) >= tetoAtributo(p)) {
+    } else if ((p.atributos[foco] || 0) >= tetoDoFoco(p, foco)) {
+        if (Universos.universoAmpliado(universoId)) {
+            return responder(`💪 Seu atributo *${Jogador.rotuloAtributo(universoId, foco)}* já está no limite atual (${tetoDoFoco(p, foco)}). O limite sobe quando você avança de ${universo.nome_patamar.toLowerCase()}.`);
+        }
         return responder(`💪 Seu atributo *${nomeAtributo(foco)}* já está no limite do seu patamar (${tetoAtributo(p)}). Avance de patamar para ir além.`);
     }
 
@@ -336,17 +362,18 @@ async function cmdTreinar(ctx, args, regras) {
         const xpGanho = Math.round(CONFIG.treino.xp * rend);
         p.treino.xp[foco] = (p.treino.xp[foco] || 0) + xpGanho;
         const subidas = [];
-        while (p.atributos[foco] < tetoAtributo(p) && p.treino.xp[foco] >= custoAtributo(p.atributos[foco])) {
-            p.treino.xp[foco] -= custoAtributo(p.atributos[foco]);
+        const tetoFoco = tetoDoFoco(p, foco);
+        while (p.atributos[foco] < tetoFoco && p.treino.xp[foco] >= custoDoFoco(p, p.atributos[foco])) {
+            p.treino.xp[foco] -= custoDoFoco(p, p.atributos[foco]);
             p.atributos[foco] += 1;
             subidas.push(p.atributos[foco]);
         }
-        const at = Universos.ATRIBUTOS.find(a => a.chave === foco);
+        const at = Jogador.defAtributo(universoId, foco) || { emoji: '', nome: foco };
         corpo = `🏋️ *TREINO — ${at.emoji} ${at.nome}*\n\n`;
         if (subidas.length) {
             corpo += `⬆️ *${at.nome} subiu para ${p.atributos[foco]}!*`;
         } else {
-            corpo += `➔ ${at.nome}: ${p.treino.xp[foco]}/${custoAtributo(p.atributos[foco])} XP (+${xpGanho})`;
+            corpo += `➔ ${at.nome}: ${p.treino.xp[foco]}/${custoDoFoco(p, p.atributos[foco])} XP (+${xpGanho})`;
         }
     }
 
@@ -382,7 +409,8 @@ function aplicarAvanco(p, formula, caminho) {
     consumirIngredientes(p, formula);
     p.patamar = (p.patamar || 0) + 1;
     p.maestria = 0;
-    p.atributos[caminho.atributo_principal] = (p.atributos[caminho.atributo_principal] || 0) + 1;
+    const chaveBonus1 = Jogador.chaveBonus(p, caminho.atributo_principal);
+    p.atributos[chaveBonus1] = (p.atributos[chaveBonus1] || 0) + 1;
 }
 
 async function cmdAvancar(ctx, args, regras) {

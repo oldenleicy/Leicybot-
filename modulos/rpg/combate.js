@@ -14,6 +14,8 @@
 //
 // Habilidades e vantagens entre caminhos vêm de dados/<universo>_duelo.js.
 
+const Jogador = require('./jogador');
+
 const CONFIG = {
     rodadas_max: 12,
     prazo_s: 60,
@@ -54,7 +56,8 @@ const arred = (n) => Math.round(n);
 
 // dadosDuelo = conteúdo de dados/<universo>_duelo.js (ou null: só ações básicas)
 function montarCombatente(personagem, dadosDuelo) {
-    const a = personagem.atributos || {};
+    // Universos com atributos ampliados: usa os 4 básicos derivados (ver jogador.atributosBasicos)
+    const a = Jogador.atributosBasicos(personagem);
     const pat = personagem.patamar || 0;
     const hpMax = arred(CONFIG.hp.base + CONFIG.hp.por_forca * (a.forca || 0) + CONFIG.hp.por_espirito * (a.espirito || 0) + CONFIG.hp.por_patamar * pat);
     const enMax = arred(CONFIG.energia.base + CONFIG.energia.por_espirito * (a.espirito || 0) + CONFIG.energia.por_patamar * pat);

@@ -13,6 +13,7 @@
 
 const Universos = require('./universos');
 const Progressao = require('./progressao');
+const Jogador = require('./jogador');
 
 const CFG = {
     aux_base: 4,           // auxiliares por expedição com eficiência 1 e rendimento 1
@@ -33,7 +34,7 @@ function dadosDoMundo(universoId) {
 }
 
 function somaAtributos(p) {
-    return Object.values(p.atributos || {}).reduce((s, v) => s + (Number(v) || 0), 0);
+    return Jogador.somaAtributos(p);
 }
 
 function eficienciaNa(p, regiao) {

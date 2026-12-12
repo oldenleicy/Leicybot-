@@ -32,6 +32,7 @@ const SUBCOMANDOS = {
     perfil:     { arquivo: 'textos',     personagem: false, uso: 'perfil',             desc: 'Ficha do personagem (responda alguém pra ver a dele).' },
     caminho:    { arquivo: 'progressao', personagem: true,  uso: 'caminho',            desc: 'Escolher o seu caminho no universo.' },
     treinar:    { arquivo: 'progressao', personagem: true,  uso: 'treinar',            desc: 'Treinar para ganhar dedicação.' },
+    atributos:  { arquivo: 'textos',     personagem: true,  uso: 'atributos [nome]',   desc: 'Seus atributos, limites e o que falta para subir.' },
     avancar:    { arquivo: 'progressao', personagem: true,  uso: 'avancar',            desc: 'Tentar subir de patamar.' },
     explorar:   { arquivo: 'exploracao', personagem: true,  uso: 'explorar [região]',  desc: 'Explorar atrás de ingredientes e recursos.' },
     coletar:    { arquivo: 'exploracao', personagem: true,  uso: 'coletar',            desc: 'Recolher o que a exploração rendeu.' },
@@ -50,7 +51,7 @@ const SUBCOMANDOS = {
 };
 
 // Apelidos aceitos (já sem acento, minúsculos).
-const ALIASES = { ficha: 'perfil', ranking: 'rank', mochila: 'inventario', inv: 'inventario', a: 'acao', treino: 'treinar' };
+const ALIASES = { ficha: 'perfil', ranking: 'rank', mochila: 'inventario', inv: 'inventario', a: 'acao', treino: 'treinar', atributo: 'atributos', attr: 'atributos' };
 
 // ── Utilidades ──────────────────────────────────────────────────
 

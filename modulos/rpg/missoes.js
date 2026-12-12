@@ -17,6 +17,7 @@
 
 const Universos = require('./universos');
 const Progressao = require('./progressao');
+const Jogador = require('./jogador');
 
 function semAcento(texto) {
     return String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -123,7 +124,8 @@ function textoLista(p, lista, universoId, universo) {
 
 // ── Opções de uma missão ────────────────────────────────────────
 
-const ROTULO_ATRIBUTO = { forca: '💪 Força', agilidade: '⚡ Agilidade', mente: '📚 Mente', espirito: '🌟 Espírito' };
+// Rótulo do atributo exigido por uma opção (o universo 2 também exige atributos brutos, como Velocidade).
+const rotuloAtributo = (p, chave) => Jogador.rotuloAtributo(p.universo, chave);
 
 // Estado de cada opção para ESTE personagem: { liberada, motivo? }.
 function avaliarOpcao(opcao, p) {
@@ -131,9 +133,9 @@ function avaliarOpcao(opcao, p) {
         return p.caminho ? { liberada: true } : { liberada: false, motivo: 'exige um caminho (*!rpg caminho*)' };
     }
     if (opcao.req) {
-        const atual = (p.atributos && p.atributos[opcao.req.atributo]) || 0;
+        const atual = Jogador.valorAtributo(p, opcao.req.atributo);
         if (atual < opcao.req.min) {
-            return { liberada: false, motivo: `exige ${ROTULO_ATRIBUTO[opcao.req.atributo]} ${opcao.req.min} (você: ${atual})` };
+            return { liberada: false, motivo: `exige ${rotuloAtributo(p, opcao.req.atributo)} ${opcao.req.min} (você: ${atual})` };
         }
     }
     return { liberada: true };

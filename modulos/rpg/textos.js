@@ -83,14 +83,80 @@ function formatarFicha(personagem, uni) {
 }
 
 function linhaAtributos(personagem) {
-    return Universos.ATRIBUTOS
-        .map(a => `${a.emoji} ${a.nome} ${(personagem.atributos && personagem.atributos[a.chave]) || 0}`)
-        .join('  ');
+    const a = personagem.atributos || {};
+    const dados = Jogador.dadosAtributos(personagem.universo);
+    if (!dados) {
+        return Universos.ATRIBUTOS
+            .map(x => `${x.emoji} ${x.nome} ${a[x.chave] || 0}`)
+            .join('  ');
+    }
+    // Universo 2: 13 atributos em 3 grupos + os 4 básicos derivados que o motor usa
+    const linhas = dados.grupos.map(g => {
+        const itens = dados.atributos.filter(x => x.grupo === g.id).map(x => `${x.curto || x.nome} ${a[x.chave] || 0}`);
+        return `${g.emoji} *${g.nome}:* ${itens.join(' · ')}`;
+    });
+    const b = Jogador.atributosBasicos(personagem);
+    linhas.push(`📐 _Derivados: Força ${b.forca} · Agilidade ${b.agilidade} · Mente ${b.mente} · Espírito ${b.espirito}_`);
+    return linhas.join('\n');
+}
+
+// ── !rpg atributos [nome] ───────────────────────────────────────
+
+function tetoDe(personagem, chave) {
+    const teto = Jogador.tetoAtributo(personagem, chave);
+    return teto !== null ? teto : Progressao.tetoAtributo(personagem);
+}
+
+function custoDe(personagem, valor) {
+    const custo = Jogador.custoAtributo(personagem, valor);
+    return custo !== null ? custo : Progressao.custoAtributo(valor);
+}
+
+function textoAtributos(personagem, uni, args) {
+    const lista = Universos.listaAtributos(uni.id);
+    const dados = Jogador.dadosAtributos(uni.id);
+    const a = personagem.atributos || {};
+    const busca = (args || []).join(' ').trim();
+
+    // Detalhe de um atributo
+    if (busca) {
+        const chave = Universos.acharAtributo(uni.id, busca);
+        if (!chave) return `❓ Não achei o atributo *${busca}*. Veja a lista com *!rpg atributos*.`;
+        const def = lista.find(x => x.chave === chave);
+        const valor = Number(a[chave]) || 0;
+        const teto = tetoDe(personagem, chave);
+        const xp = (personagem.treino && personagem.treino.xp && personagem.treino.xp[chave]) || 0;
+        let t = `${def.emoji} *${def.nome.toUpperCase()}*\n`;
+        if (def.desc) t += `_${def.desc}_\n`;
+        t += `\n➔ Valor: *${valor}* / ${teto}  ${barra(valor, teto)}\n`;
+        t += `➔ Treino: ${xp}/${custoDe(personagem, valor)} XP para o próximo ponto\n`;
+        t += `\n🏋️ Treine com *!rpg treinar ${def.nome.toLowerCase()}*.`;
+        return t;
+    }
+
+    // Lista completa
+    let t = `🧬 *ATRIBUTOS — ${personagem.nome.toUpperCase()}*\n${uni.emoji} ${uni.nome} · ${Universos.rotuloPatamar(uni.id, personagem)}\n`;
+    const grupos = dados ? dados.grupos : [{ id: null, nome: null, emoji: '' }];
+    grupos.forEach(g => {
+        const itens = lista.filter(x => g.id === null || x.grupo === g.id);
+        if (g.nome) t += `\n${g.emoji} *${g.nome}*\n`; else t += '\n';
+        itens.forEach(x => {
+            const valor = Number(a[x.chave]) || 0;
+            t += `${x.emoji} ${x.nome}: *${valor}*/${tetoDe(personagem, x.chave)}\n`;
+        });
+    });
+    if (dados) {
+        const b = Jogador.atributosBasicos(personagem);
+        t += `\n📐 *Derivados* (duelos, exploração e missões): Força ${b.forca} · Agilidade ${b.agilidade} · Mente ${b.mente} · Espírito ${b.espirito}\n`;
+    }
+    t += `\nDetalhe de um atributo: *!rpg atributos [nome]*`;
+    return t;
 }
 
 // !rpg perfil [@alvo | responder alguém] — ficha de quem pediu ou do alvo marcado.
 async function executar(ctx, sub, args) {
     const { msg, db, sender, universoId, universo, responder } = ctx;
+    if (sub === 'atributos') return responder(textoAtributos(ctx.personagem, universo, args));
     if (sub !== 'perfil') return;
 
     const alvoMarcado = obterAlvo(msg);
@@ -152,6 +218,7 @@ function ajudaRpg() {
 3️⃣ \`!rpg caminho\` — escolher o caminho (só depois do cadastro, e é definitivo)
 📈 *Evoluir:*
 ➔ \`!rpg treinar [forca|agilidade|mente|espirito|atuacao]\` — ganha dedicação (intervalo de ${P.treino.cooldown_min} min, gasta energia)
+➔ \`!rpg atributos [nome]\` — seus atributos, limites e o que falta para o próximo ponto (no 🌀 Jujutsu Kaisen são 13, ex.: \`!rpg treinar velocidade\`)
 ➔ Teto de ${P.teto_diario} pontos de dedicação por dia; dias seguidos dão bônus de +${Math.round(P.streak.bonus_dia * 100)}% por dia (até ${P.streak.max_dias} dias)
 ➔ \`!rpg avancar\` — tenta subir de patamar (\`!rpg avancar forcar\` sobe sem estar pronto, mas cobra instabilidade)
 🧭 *Mundo:* \`!rpg explorar\` e \`!rpg coletar\` · \`!rpg missoes\` e \`!rpg missao aceitar|escolher|abandonar\`

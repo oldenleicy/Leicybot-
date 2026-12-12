@@ -57,6 +57,8 @@ const UNIVERSOS = {
         ],
         arquivo_lore: 'jjk_lore',
         arquivo_mundo: 'jjk_mundo',
+        atributos_ampliados: true,        // 13 atributos (escala 0–300); os 4 básicos do motor viram derivados
+        arquivo_atributos: 'jjk_atributos',
         rotuloPatamar: (p) => ['Grau 4', 'Grau 3', 'Grau 2', 'Grau 1', 'Grau Especial'][Math.min(p.patamar || 0, 4)]
     },
     3: {
@@ -189,8 +191,42 @@ function carregarDados(id, tipo = 'lore') {
     return dados;
 }
 
+// ── Atributos do universo ───────────────────────────────────────
+// Universos clássicos: os 4 atributos de ATRIBUTOS. Universos com `atributos_ampliados`
+// (Jujutsu Kaisen): a lista completa de dados/<universo>_atributos.js.
+
+function universoAmpliado(id) {
+    const uni = obterUniverso(id);
+    return !!(uni && uni.atributos_ampliados);
+}
+
+function listaAtributos(id) {
+    if (universoAmpliado(id)) {
+        const dados = carregarDados(id, 'atributos');
+        if (dados && Array.isArray(dados.atributos) && dados.atributos.length) return dados.atributos;
+    }
+    return ATRIBUTOS;
+}
+
+function normalizarTextoAtributo(texto) {
+    return String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+// Acha o atributo pelo id, pelo nome completo ou por um apelido (ex.: "controle de energia",
+// "controle_corporal", "ea"). Devolve a chave ou null. Texto ambíguo (ex.: "controle") devolve null.
+function acharAtributo(id, texto) {
+    const t = normalizarTextoAtributo(texto);
+    if (!t) return null;
+    const achado = listaAtributos(id).find(a => {
+        const nomes = [a.chave, a.nome].concat(a.alias || []).map(normalizarTextoAtributo);
+        return nomes.includes(t);
+    });
+    return achado ? achado.chave : null;
+}
+
 module.exports = {
     ATRIBUTOS, UNIVERSOS,
+    universoAmpliado, listaAtributos, acharAtributo,
     normalizarId, obterUniverso, listarUniversos, rotuloPatamar,
     configRpgGrupo, universosLigados, universoLigado, definirUniverso,
     carregarDados

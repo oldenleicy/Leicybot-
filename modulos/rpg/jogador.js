@@ -8,7 +8,7 @@
 // }
 // Usuários criados antes do RPG não têm o campo — garantirRpg() cria na hora (lazy).
 
-const { obterUniverso, normalizarId, ATRIBUTOS } = require('./universos');
+const { obterUniverso, normalizarId, ATRIBUTOS, carregarDados, listaAtributos } = require('./universos');
 
 // Dia (string) no fuso de Moçambique — mesmo helper do comandos.js, duplicado
 // aqui pro módulo ficar independente. Usado pelo teto diário de dedicação.
@@ -44,8 +44,12 @@ function criarPersonagem(universoId, dados = {}) {
     const energias = { atualizado_em: agora };
     uni.energias.forEach(e => { energias[e.chave] = e.max; });
 
+    // Universos clássicos: 4 atributos (5 cada). Universo 2: os 13 de dados/jjk_atributos.js
+    // (a entrega 7B faz o clã definir a base de cada um).
+    const dadosAtributos = uni.atributos_ampliados ? carregarDados(uni.id, 'atributos') : null;
+    const baseInicial = dadosAtributos && typeof dadosAtributos.base_inicial === 'number' ? dadosAtributos.base_inicial : 5;
     const atributos = {};
-    ATRIBUTOS.forEach(a => { atributos[a.chave] = 5; });
+    listaAtributos(uni.id).forEach(a => { atributos[a.chave] = baseInicial; });
 
     return {
         universo: uni.id,
@@ -115,16 +119,101 @@ function regenerarEnergias(personagem, agora = Date.now()) {
     return en;
 }
 
+// ── Atributos ampliados (universo 2) ────────────────────────────
+// Universos clássicos devolvem os 4 atributos como estão. No universo 2 o motor continua
+// enxergando 4 atributos "básicos", calculados a partir dos 13 (ver dados/jjk_atributos.js).
+
+// Conteúdo de dados/<universo>_atributos.js, ou null se o universo não usa atributos ampliados.
+function dadosAtributos(universoId) {
+    const uni = obterUniverso(universoId);
+    return uni && uni.atributos_ampliados ? carregarDados(uni.id, 'atributos') : null;
+}
+
+const numero = (v) => Number(v) || 0;
+
+// Os 4 básicos (forca, agilidade, mente, espirito) que combate e exploração usam.
+function atributosBasicos(personagem) {
+    const a = (personagem && personagem.atributos) || {};
+    const dados = personagem ? dadosAtributos(personagem.universo) : null;
+    if (!dados) {
+        return { forca: numero(a.forca), agilidade: numero(a.agilidade), mente: numero(a.mente), espirito: numero(a.espirito) };
+    }
+    const basicos = {};
+    Object.keys(dados.derivados).forEach(chave => {
+        const pesos = dados.derivados[chave];
+        const total = Object.keys(pesos).reduce((s, k) => s + pesos[k] * numero(a[k]), 0);
+        const somaPesos = Object.keys(pesos).reduce((s, k) => s + pesos[k], 0);
+        basicos[chave] = Math.round(total / somaPesos / (dados.divisor || 1));
+    });
+    return basicos;
+}
+
+// Valor de um atributo para requisitos: o bruto, quando a chave existe no personagem
+// (ex.: forca, velocidade), senão o básico derivado (ex.: mente, espirito no universo 2).
+function valorAtributo(personagem, chave) {
+    const a = (personagem && personagem.atributos) || {};
+    if (Object.prototype.hasOwnProperty.call(a, chave)) return numero(a[chave]);
+    return numero(atributosBasicos(personagem)[chave]);
+}
+
+// Definição do atributo no universo: { chave, nome, emoji, ... } ou null.
+function defAtributo(universoId, chave) {
+    return listaAtributos(universoId).find(a => a.chave === chave)
+        || ATRIBUTOS.find(a => a.chave === chave)
+        || null;
+}
+
+function rotuloAtributo(universoId, chave) {
+    const def = defAtributo(universoId, chave);
+    return def ? `${def.emoji} ${def.nome}` : String(chave);
+}
+
+// Soma usada na eficiência de exploração e no Poder. Universos clássicos: soma dos 4 atributos.
+// Universo 2: soma dos 13 brutos ÷ soma_divisor (mantém a mesma ordem de grandeza).
+function somaAtributos(personagem) {
+    const soma = Object.values((personagem && personagem.atributos) || {}).reduce((s, v) => s + numero(v), 0);
+    const dados = personagem ? dadosAtributos(personagem.universo) : null;
+    return dados ? soma / (dados.soma_divisor || 1) : soma;
+}
+
+// Teto atual de um atributo bruto (universo 2): o menor entre o teto do grau e o do nível no clã.
+// Devolve null nos universos clássicos (quem chama usa a regra antiga).
+function tetoAtributo(personagem, chave) {
+    const dados = personagem ? dadosAtributos(personagem.universo) : null;
+    if (!dados) return null;
+    const tetosGrau = dados.teto_por_grau;
+    const doGrau = tetosGrau[Math.min(personagem.patamar || 0, tetosGrau.length - 1)];
+    const nivel = typeof dados.nivelDoAtributo === 'function' ? dados.nivelDoAtributo(personagem, chave) : 'padrao';
+    const doNivel = dados.teto_nivel[nivel] !== undefined ? dados.teto_nivel[nivel] : dados.teto_nivel.padrao;
+    return Math.min(doGrau, doNivel);
+}
+
+// XP de treino para subir 1 ponto, partindo do valor atual (universo 2). null nos clássicos.
+function custoAtributo(personagem, valor) {
+    const dados = personagem ? dadosAtributos(personagem.universo) : null;
+    if (!dados) return null;
+    return Math.ceil(dados.custo.base + dados.custo.por_ponto * numero(valor));
+}
+
+// Chave BRUTA que recebe um bônus dado a um atributo básico (ex.: "mente" → "intelecto" no universo 2).
+function chaveBonus(personagem, chaveBasica) {
+    const dados = personagem ? dadosAtributos(personagem.universo) : null;
+    return dados && dados.principal_para_bruto && dados.principal_para_bruto[chaveBasica]
+        ? dados.principal_para_bruto[chaveBasica] : chaveBasica;
+}
+
 // Poder = patamar × peso + atributos + maestria + dedicação (base do ranking de Poder).
 function calcularPoder(personagem) {
     if (!personagem) return 0;
-    const somaAtributos = Object.values(personagem.atributos || {}).reduce((soma, v) => soma + (Number(v) || 0), 0);
+    const somaAtributosPoder = somaAtributos(personagem);
     const dedicacao = (personagem.dedicacao && personagem.dedicacao.pontos) || 0;
-    return Math.round((personagem.patamar || 0) * 1000 + somaAtributos * 10 + (personagem.maestria || 0) + Math.floor(dedicacao / 10));
+    return Math.round((personagem.patamar || 0) * 1000 + somaAtributosPoder * 10 + (personagem.maestria || 0) + Math.floor(dedicacao / 10));
 }
 
 module.exports = {
     obterDataMaputo, garantirRpg,
     obterPersonagem, temPersonagem, criarPersonagem, registrarPersonagem,
-    maximoEnergia, regenerarEnergias, calcularPoder
+    maximoEnergia, regenerarEnergias, calcularPoder,
+    dadosAtributos, atributosBasicos, valorAtributo, defAtributo, rotuloAtributo,
+    somaAtributos, tetoAtributo, custoAtributo, chaveBonus
 };
