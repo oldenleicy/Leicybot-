@@ -11,6 +11,69 @@ const temMencaoExplicita = (mensagem) => {
     return !!(c?.mentionedJid && c.mentionedJid[0]);
 };
 
+// ── Helpers das ferramentas de manutenção (zerar / apagar) ──────
+
+// Normaliza texto p/ comparação (ignora acentos/case).
+function semAcentoTexto(t) {
+    return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+// Aceita "1", "2" ou "3"; devolve null se inválido.
+function idUniversoValido(v) {
+    const t = semAcentoTexto(v);
+    return /^[123]$/.test(t) ? t : null;
+}
+
+// `!zerar universo 1` (ou `!zerar 1`): apaga todo o conteúdo do universo do banco.
+// Remove o id das listas universos_on de todos os grupos e apaga os
+// personagens desse universo de todos os usuários (e limpa universo_atual).
+function apagarUniversoDoBanco(db, id) {
+    let gruposAfetados = 0;
+    let personagensRemovidos = 0;
+    if (db.grupos) {
+        for (const g of Object.keys(db.grupos)) {
+            const cfg = db.grupos[g] && db.grupos[g].rpg;
+            if (cfg && Array.isArray(cfg.universos_on) && cfg.universos_on.includes(id)) {
+                cfg.universos_on = cfg.universos_on.filter(n => n !== id);
+                gruposAfetados++;
+            }
+        }
+    }
+    if (db.usuarios) {
+        for (const u of Object.keys(db.usuarios)) {
+            const r = db.usuarios[u] && db.usuarios[u].rpg;
+            if (!r || !r.personagens) continue;
+            if (r.personagens[id]) {
+                delete r.personagens[id];
+                personagensRemovidos++;
+            }
+            if (r.universo_atual === id) r.universo_atual = null;
+        }
+    }
+    return { gruposAfetados, personagensRemovidos };
+}
+
+// `!apagar universo 1 Bob`: remove o personagem chamado "Bob" do universo 1,
+// de todos os usuários que o têm.
+function apagarPersonagemPorNome(db, id, nome) {
+    const alvo = semAcentoTexto(nome);
+    const removidos = [];
+    if (!db.usuarios) return removidos;
+    for (const u of Object.keys(db.usuarios)) {
+        const r = db.usuarios[u] && db.usuarios[u].rpg;
+        if (!r || !r.personagens) continue;
+        for (const key of Object.keys(r.personagens)) {
+            if (key !== id) continue;
+            const p = r.personagens[key];
+            if (p && semAcentoTexto(p.nome) === alvo) {
+                delete r.personagens[key];
+                removidos.push(`${u} (${p.nome})`);
+            }
+        }
+    }
+    return removidos;
+}
+
 module.exports = async (sock, msg, comando, args, db, salvarDB) => {
     const from = msg.key.remoteJid;
     let sender = resolverIdentidade(msg.key);
@@ -32,7 +95,7 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
 
     switch (comando) {
         case 'menudono': {
-            const textoMenuDono = `░▒▓█████████████████████████████████████▓▒░\n👑  𝗣𝗔𝗜𝗡𝗘𝗟 𝗦𝗨𝗣𝗥𝗘𝗠𝗢 𝗗𝗢 𝗗𝗘𝗦𝗘𝗡𝗩𝗢𝗟𝗩𝗘𝗗𝗢𝗥  👑\n░▒▓█████████████████████████████████████▓▒░\n\n⚙️ Olá Chefe *Olden*! Aqui estão as ferramentas de controle absoluto do Leicybot:\n\n💻 *⚙️ SISTEMA & MANUTENÇÃO:*\n🔹 *!manutencao on/off* ➔ Ativa ou desativa o modo manutenção global.\n🔹 *!desativarcmd [nome]* ➔ Banir um comando específico do bot.\n🔹 *!ativarcmd [nome]* ➔ Reativar um comando removido.\n🔹 *!reiniciar* ➔ Reiniciar buffers e contêineres do Railway.\n🔹 *!desligar / !ligar* ➔ Pausa ou retoma o processamento de comandos.\n🔹 *!ping* ➔ Uptime, RAM e carga do servidor.\n🔹 *!backup* ➔ Envia o database.json atual no seu privado.\n🔹 *!zipbot* ➔ Envia o zip completo do bot (código + database.json) no seu privado.\n🔹 *!listagrupos* ➔ Lista os grupos onde estou presente.\n🔹 *!estatisticas* ➔ Números gerais do bot.\n🔹 *!migrarv2* ➔ Rodar 1x só, depois de atualizar pra v2 (reset de golds + migração de títulos).\n\n🌟 *👑 CONTROLE DE TÍTULOS E PERMISSÕES DE ELITE:*\n🔹 *!criartitulo [nome]* ➔ Registra um novo título no sistema do bot.\n🔹 *!dartitulo [@membro ou responda] [nome]* ➔ Concede um título (com anúncio se for especial).\n🔹 *!addcelestial [@membro ou responda]* ➔ Atalho para dar o título especial Celestial direto.\n🔹 *!removoertitulo [@membro ou responda] [nome]* ➔ Retira um título de um usuário.\n🔹 *!concederpermissao [@membro ou responda] [cmd]* ➔ Dá acesso a comandos ADM para não-adms (só no grupo atual).\n🔹 *!removerpermissao [@membro ou responda] [cmd]* ➔ Revoga um acesso concedido antes.\n\n💰 *🪙 CONTROLE ECONÔMICO:*\n🔹 *!addgold [@membro/número/responda] [quantia]* ➔ Injetar saldo na conta de alguém.\n🔹 *!remgold [@membro ou responda] [quantia]* ➔ Aplicar multa e reter dinheiro.\n🔹 *!limpardb* ➔ Reset geral de todas as carteiras de Moedas.\n\n🎨 *🖼️ ESTÉTICA INTERNA:*\n🔹 *!setfoto [URL]* ou responda uma imagem com *!setfoto* ➔ Modificar a imagem oficial do menu principal.\n🔹 *!nomebot [texto]* ➔ Mudar a alcunha do bot.\n🔹 *!transmitir [texto]* ➔ Envia um aviso para todos os grupos conhecidos.\n░▒▓█████████████████████████████████████▓▒░`;
+            const textoMenuDono = `░▒▓█████████████████████████████████████▓▒░\n👑  𝗣𝗔𝗜𝗡𝗘𝗟 𝗦𝗨𝗣𝗥𝗘𝗠𝗢 𝗗𝗢 𝗗𝗘𝗦𝗘𝗡𝗩𝗢𝗟𝗩𝗘𝗗𝗢𝗥  👑\n░▒▓█████████████████████████████████████▓▒░\n\n⚙️ Olá Chefe *Olden*! Aqui estão as ferramentas de controle absoluto do Leicybot:\n\n💻 *⚙️ SISTEMA & MANUTENÇÃO:*\n🔹 *!manutencao on/off* ➔ Ativa ou desativa o modo manutenção global.\n🔹 *!desativarcmd [nome]* ➔ Banir um comando específico do bot.\n🔹 *!ativarcmd [nome]* ➔ Reativar um comando removido.\n🔹 *!reiniciar* ➔ Reiniciar buffers e contêineres do Railway.\n🔹 *!desligar / !ligar* ➔ Pausa ou retoma o processamento de comandos.\n🔹 *!ping* ➔ Uptime, RAM e carga do servidor.\n🔹 *!backup* ➔ Envia o database.json atual no seu privado.\n🔹 *!zipbot* ➔ Envia o zip completo do bot (código + database.json) no seu privado.\n🔹 *!listagrupos* ➔ Lista os grupos onde estou presente.\n🔹 *!estatisticas* ➔ Números gerais do bot.\n🔹 *!migrarv2* ➔ Rodar 1x só, depois de atualizar pra v2 (reset de golds + migração de títulos).\n\n🌟 *👑 CONTROLE DE TÍTULOS E PERMISSÕES DE ELITE:*\n🔹 *!criartitulo [nome]* ➔ Registra um novo título no sistema do bot.\n🔹 *!dartitulo [@membro ou responda] [nome]* ➔ Concede um título (com anúncio se for especial).\n🔹 *!addcelestial [@membro ou responda]* ➔ Atalho para dar o título especial Celestial direto.\n🔹 *!removoertitulo [@membro ou responda] [nome]* ➔ Retira um título de um usuário.\n🔹 *!concederpermissao [@membro ou responda] [cmd]* ➔ Dá acesso a comandos ADM para não-adms (só no grupo atual).\n🔹 *!removerpermissao [@membro ou responda] [cmd]* ➔ Revoga um acesso concedido antes.\n\n💰 *🪙 CONTROLE ECONÔMICO:*\n🔹 *!addgold [@membro/número/responda] [quantia]* ➔ Injetar saldo na conta de alguém.\n🔹 *!remgold [@membro ou responda] [quantia]* ➔ Aplicar multa e reter dinheiro.\n🔹 *!limpardb* ➔ Reset geral de todas as carteiras de Moedas.\n🔹 *!zerar universo [1|2|3]* ➔ Apaga todo o conteúdo do universo (grupos e personagens)\n🔹 *!apagar universo [1|2|3] [nome]* ➔ Apaga o personagem [nome] do universo [1|2|3]\n\n🎨 *🖼️ ESTÉTICA INTERNA:*\n🔹 *!setfoto [URL]* ou responda uma imagem com *!setfoto* ➔ Modificar a imagem oficial do menu principal.\n🔹 *!nomebot [texto]* ➔ Mudar a alcunha do bot.\n🔹 *!transmitir [texto]* ➔ Envia um aviso para todos os grupos conhecidos.\n░▒▓█████████████████████████████████████▓▒░`;
             await sock.sendMessage(from, { text: textoMenuDono }, { quoted: msg });
             break;
         }
@@ -229,6 +292,43 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
             db.usuarios = {};
             salvarDB(db);
             await sock.sendMessage(from, { text: "🚨 *RESET GLOBAL:* Todo o banco de dados econômico foi apagado. Todos voltaram a ter 0 Moedas 🪙." }, { quoted: msg });
+            break;
+        }
+
+        case 'zerar': {
+            // !zerar universo 1  (ou !zerar 1)
+            let id = null;
+            if (args[0] && /^[123]$/.test(args[0])) id = args[0];
+            else if (args[0] && semAcentoTexto(args[0]) === 'universo') id = args[1];
+            const idOk = id ? idUniversoValido(id) : null;
+            if (!idOk) {
+                return sock.sendMessage(from, { text: "❌ Uso: *!zerar universo [1|2|3]*" }, { quoted: msg });
+            }
+            const r = apagarUniversoDoBanco(db, idOk);
+            salvarDB(db);
+            const partes = [];
+            if (r.gruposAfetados) partes.push(`${r.gruposAfetados} grupo(s) em que o universo foi desligado`);
+            if (r.personagensRemovidos) partes.push(`${r.personagensRemovidos} personagem(s) do universo apagado`);
+            await sock.sendMessage(from, { text: `🗑️ *UNIVERSO ${idOk} APAGADO:* todo o conteúdo do universo foi removido do banco.${partes.length ? ' — ' + partes.join(' · ') : ''}` }, { quoted: msg });
+            break;
+        }
+
+        case 'apagar': {
+            // !apagar universo 1 Bob  (ou !apagar 1 Bob)
+            let id = null;
+            let nome = null;
+            if (args[0] && /^[123]$/.test(args[0])) { id = args[0]; nome = args[1]; }
+            else if (args[0] && semAcentoTexto(args[0]) === 'universo') { id = args[1]; nome = args[2]; }
+            const idOk = id ? idUniversoValido(id) : null;
+            if (!idOk || !nome) {
+                return sock.sendMessage(from, { text: "❌ Uso: *!apagar universo [1|2|3] [nome]*" }, { quoted: msg });
+            }
+            const removidos = apagarPersonagemPorNome(db, idOk, nome);
+            salvarDB(db);
+            if (!removidos.length) {
+                return sock.sendMessage(from, { text: `❌ Nenhum personagem chamado *${nome}* no universo ${idOk}.*` }, { quoted: msg });
+            }
+            await sock.sendMessage(from, { text: `🗑️ *PERSONAGEM APAGADO:* *${nome}* (universo ${idOk}) foi removido de: ${removidos.join(', ')}` }, { quoted: msg });
             break;
         }
 
