@@ -125,10 +125,15 @@ function textoLista(p, lista, universoId, universo) {
 // ── Opções de uma missão ────────────────────────────────────────
 
 // No JJK, os quatro requisitos antigos do motor mostram valores derivados, não os brutos.
+// Quando uma Restrição Celestial substitui o atributo exigido, o rótulo avisa.
 const rotuloAtributo = (p, chave) => {
     if (Number(p.universo) === 2) {
-        const derivado = Universos.ATRIBUTOS.find(a => a.chave === chave);
-        if (derivado) return `${derivado.emoji} ${derivado.nome}`;
+        const efetiva = Jogador.chaveRequisito(p, chave);
+        const derivado = Universos.ATRIBUTOS.find(a => a.chave === efetiva);
+        if (derivado) {
+            const base = `${derivado.emoji} ${derivado.nome}`;
+            return efetiva !== chave ? `${base} (pela restrição)` : base;
+        }
     }
     return Jogador.rotuloAtributo(p.universo, chave);
 };

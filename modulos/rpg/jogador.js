@@ -10,6 +10,7 @@
 
 const { obterUniverso, normalizarId, ATRIBUTOS, carregarDados, listaAtributos } = require('./universos');
 const DadosClas = require('./dados/jjk_clas');
+const Restricoes = require('./dados/jjk_restricoes');
 
 // Dia (string) no fuso de Moçambique — mesmo helper do comandos.js, duplicado
 // aqui pro módulo ficar independente. Usado pelo teto diário de dedicação.
@@ -70,6 +71,7 @@ function criarPersonagem(universoId, dados = {}) {
         patamar: 0,             // índice crescente (maior = mais forte); o rótulo vem de universos.rotuloPatamar
         maestria: 0,            // digestão (U1), progresso do grau (U2), treino (U3)
         voto: null,             // id do Voto Vinculante assumido (universo 2)
+        restricao: null,        // 'selo_fisico' | 'selo_espiritual' (universo 2, permanente)
         dedicacao: { pontos: 0, hoje: 0, dia: '', streak: 0 },
 
         energias,
@@ -167,10 +169,21 @@ function valorAtributo(personagem, chave) {
 
 // Requisitos legados de missões/provas usam os 4 derivados no JJK; os demais
 // atributos continuam consultando o valor bruto. Os universos clássicos não mudam.
+//
+// Restrições Celestiais: quando um atributo zerado seria exigido, a restrição
+// define um substituto (ex.: Selo Físico lê o Espírito pela Força). Assim missões
+// e exames continuam possíveis sem ignorar o custo da escolha.
+function chaveRequisito(personagem, chave) {
+    if (!personagem || Number(personagem.universo) !== 2) return chave;
+    const restricao = Restricoes.ativa(personagem);
+    return Restricoes.substituicao(restricao, chave) || chave;
+}
+
 function valorAtributoParaRequisito(personagem, chave) {
     if (personagem && Number(personagem.universo) === 2) {
         const derivados = atributosBasicos(personagem);
-        if (Object.prototype.hasOwnProperty.call(derivados, chave)) return numero(derivados[chave]);
+        const efetiva = chaveRequisito(personagem, chave);
+        if (Object.prototype.hasOwnProperty.call(derivados, efetiva)) return numero(derivados[efetiva]);
     }
     return valorAtributo(personagem, chave);
 }
@@ -197,6 +210,8 @@ function somaAtributos(personagem) {
 
 // Teto atual de um atributo bruto (universo 2): o menor entre o teto do grau e o do nível no clã.
 // Devolve null nos universos clássicos (quem chama usa a regra antiga).
+// Com Restrição Celestial ativa, atributos zerados vão a 0, abertos vão a 300 e
+// os blindados continuam no teto normal.
 function tetoAtributo(personagem, chave) {
     const dados = personagem ? dadosAtributos(personagem.universo) : null;
     if (!dados) return null;
@@ -205,7 +220,18 @@ function tetoAtributo(personagem, chave) {
     const nivel = typeof dados.nivelDoAtributo === 'function' ? dados.nivelDoAtributo(personagem, chave) : 'padrao';
     const doNivel = dados.teto_nivel[nivel] !== undefined ? dados.teto_nivel[nivel] : dados.teto_nivel.padrao;
     const especial = typeof dados.tetoEspecial === 'function' ? dados.tetoEspecial(personagem, chave) : null;
-    return Math.min(doGrau, doNivel, Number.isFinite(especial) ? especial : Infinity);
+    const normal = Math.min(doGrau, doNivel, Number.isFinite(especial) ? especial : Infinity);
+    return Restricoes.tetoEfetivo(Restricoes.ativa(personagem), chave, normal);
+}
+
+// A restrição ativa, se houver (universo 2).
+function restricaoAtiva(personagem) {
+    return Restricoes.ativa(personagem);
+}
+
+// Atributo zerado e travado pela restrição?
+function atributoBloqueado(personagem, chave) {
+    return Restricoes.estadoAtributo(Restricoes.ativa(personagem), chave) === 'zerado';
 }
 
 // XP de treino para subir 1 ponto, partindo do valor atual (universo 2). null nos clássicos.
@@ -234,6 +260,8 @@ module.exports = {
     obterDataMaputo, garantirRpg,
     obterPersonagem, temPersonagem, criarPersonagem, registrarPersonagem,
     maximoEnergia, regenerarEnergias, calcularPoder,
-    dadosAtributos, atributosBasicos, valorAtributo, valorAtributoParaRequisito, defAtributo, rotuloAtributo,
-    somaAtributos, tetoAtributo, custoAtributo, chaveBonus
+    dadosAtributos, atributosBasicos, valorAtributo, valorAtributoParaRequisito, chaveRequisito,
+    defAtributo, rotuloAtributo,
+    somaAtributos, tetoAtributo, custoAtributo, chaveBonus,
+    restricaoAtiva, atributoBloqueado
 };
