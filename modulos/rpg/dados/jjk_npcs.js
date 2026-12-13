@@ -8,6 +8,7 @@
 const NPCS = {
     gojo: {
         id: 'gojo', nome: 'Gojo Satoru', aliases: ['gojo', 'satoru'],
+        encontro: 0.25, // muito difícil de achar
         tom: 'Provocador e leve fora, mas atento demais a quem está perto.',
         tiques: ['Hmm...', 'Interessante.', 'Você não vai acreditar'],
         sabe: 'Vantácula e técnicas avançadas; entende de estratégia e de leitura de inimigos.',
@@ -21,6 +22,7 @@ const NPCS = {
     },
     yaga: {
         id: 'yaga', nome: 'Yaga', aliases: ['yaga'],
+        encontro: 0.60,
         tom: 'Sério e protetor, mas carinhoso com quem merece.',
         tiques: ['Hmm.', 'Não é bem assim.'],
         sabe: 'Diretor da escola; conhece os alunos e o clima da cidade.',
@@ -34,6 +36,7 @@ const NPCS = {
     },
     nanami: {
         id: 'nanami', nome: 'Nanami', aliases: ['nanami'],
+        encontro: 0.55,
         tom: 'Pragmático, cansado, íntegro e direto.',
         tiques: ['Hmm.', 'Vamos fazer isso direito.'],
         sabe: 'Conhece a cidade, os alunos e as questões práticas do dia a dia.',
@@ -47,6 +50,7 @@ const NPCS = {
     },
     ieiri: {
         id: 'ieiri', nome: 'Ieiri', aliases: ['ieiri'],
+        encontro: 0.70,
         tom: 'Sarcástica, médica e sempre com uma observação afiada.',
         tiques: ['Hmm...', 'Ah, claro.'],
         sabe: 'Médica da escola; conhece os alunos e as questões de cura e saúde.',
@@ -60,6 +64,7 @@ const NPCS = {
     },
     kusakabe: {
         id: 'kusakabe', nome: 'Kusakabe', aliases: ['kusakabe'],
+        encontro: 0.65,
         tom: 'Espadachim reservado, calado e focado no que importa.',
         tiques: ['...'],
         sabe: 'Conhece os alunos e as questões de combate e armas.',
@@ -73,6 +78,7 @@ const NPCS = {
     },
     'mei mei': {
         id: 'mei mei', nome: 'Mei Mei', aliases: ['mei mei'],
+        encontro: 0.45,
         tom: 'Calculista e interessada, responde com lógica e curiosidade.',
         tiques: ['Hmm...', 'Interessante.'],
         sabe: 'Conhece os alunos, os dados e as questões calculáveis do dia a dia.',
@@ -86,6 +92,7 @@ const NPCS = {
     },
     utahime: {
         id: 'utahime', nome: 'Utahime Iori', aliases: ['utahime', 'utahime iori'],
+        encontro: 0.55,
         tom: 'Severa, exigente, mas leal e profissional.',
         tiques: ['Hm.'],
         sabe: 'Conhece os alunos, a hierarquia e as regras da escola.',
@@ -99,6 +106,7 @@ const NPCS = {
     },
     maki: {
         id: 'maki', nome: "Maki Zen'in", aliases: ['maki', "maki zen'in"],
+        encontro: 0.75, // mais acessível
         tom: 'Firme, direta e sem rodeios, mas leal.',
         tiques: ['Tá bom.'],
         sabe: 'Conhece os alunos e as questões de combate, armas e da Restrição Celestial.',
