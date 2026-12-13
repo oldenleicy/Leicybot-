@@ -49,6 +49,7 @@ const SUBCOMANDOS = {
     desistir:   { arquivo: 'duelos',     personagem: false, universo: false, uso: 'desistir',           desc: 'Desistir do duelo em andamento.' },
     voto:       { arquivo: 'votos',      personagem: true,  uso: 'voto [id|aceitar]', desc: 'Assumir um Voto Vinculante em Jujutsu Kaisen.' },
     restricao:  { arquivo: 'restricoes', personagem: true,  uso: 'restricao [fisico|espiritual] [confirmar]', desc: 'Restrições Celestiais permanentes de Jujutsu Kaisen.' },
+    escola:     { arquivo: 'escola',     personagem: true,  uso: 'escola [entrar|responder|repor]', desc: 'Escola Jujutsu: aulas, presença e defasagem.' },
     rank:       { arquivo: 'ranking',    personagem: false, uso: 'rank [tipo] [global]', desc: 'Rankings do universo (poder, duelos, missões...).' },
     cla:        { arquivo: 'cla',        personagem: false, uso: 'cla [lista|nome]',    desc: 'Listar e consultar os clãs de Jujutsu Kaisen.' },
     distribuir: { arquivo: 'distribuir', personagem: false, universo: false, uso: 'distribuir [atributo] [pontos]', desc: 'Distribuir os 20 pontos livres depois de escolher o clã.' }
@@ -278,8 +279,9 @@ async function cmdRpg(ctx) {
     }
 
     if (entrada.universo !== false) {
-        // Universo do contexto (só o cadastro aceita número explícito: !rpg cadastrar 2)
-        const explicito = sub === 'cadastrar' ? Universos.normalizarId(args[1]) : null;
+        // Universo do contexto (o cadastro aceita número explícito: !rpg cadastrar 2;
+        // a Escola Jujutsu é sempre do universo 2).
+        const explicito = sub === 'cadastrar' ? Universos.normalizarId(args[1]) : (sub === 'escola' ? 2 : null);
         const res = resolverUniversoContexto(db, from, u, explicito);
         if (res.erro) return responder(res.erro);
 
@@ -297,7 +299,39 @@ async function cmdRpg(ctx) {
     if (!modulo || typeof modulo.executar !== 'function') {
         return responder('🚧 Este recurso do RPG ainda não está disponível. Fique de olho nas próximas atualizações!');
     }
+    // O próprio !escola já mostra o estado dos turnos; evita um segundo aviso no grupo.
+    if (entrada.arquivo === 'escola') ctx.pularAvisoEscola = true;
     return modulo.executar(ctx, sub, args.slice(1));
+}
+
+// ── !escola (comando de topo, universo 2) ───────────────────────
+
+async function cmdEscola(ctx) {
+    const { db, from, isGroup, u, responder } = ctx;
+
+    if (!isGroup) {
+        return responder('❌ A Escola Jujutsu existe dentro dos grupos! Entre num grupo com o universo 🌀 Jujutsu Kaisen ligado. 🌊');
+    }
+    if (!Universos.universoLigado(db, from, 2)) {
+        return responder('🔒 O universo 🌀 *Jujutsu Kaisen* não está ligado neste grupo.\n\nPeça a um administrador para usar *!universo 2 on*.');
+    }
+
+    const personagem = Jogador.obterPersonagem(u, 2);
+    if (!personagem) {
+        return responder('🎭 Você ainda não tem personagem em 🌀 *Jujutsu Kaisen*.\n\nUse *!rpg cadastrar 2* para começar.');
+    }
+
+    ctx.universoId = 2;
+    ctx.universo = Universos.obterUniverso(2);
+    ctx.personagem = personagem;
+    ctx.pularAvisoEscola = true;
+    Jogador.regenerarEnergias(personagem);
+
+    const modulo = carregarOpcional('escola');
+    if (!modulo || typeof modulo.executar !== 'function') {
+        return responder('🚧 A Escola Jujutsu ainda não está disponível. Fique de olho nas próximas atualizações!');
+    }
+    return modulo.executar(ctx, 'escola', ctx.args);
 }
 
 // ── Ponto de entrada (chamado pelo comandos.js) ─────────────────
@@ -319,11 +353,23 @@ const rpgModulo = async (sock, msg, comando, args, db, salvarDB, possuiPermissao
     };
 
     try {
+        let resultado;
         switch (comando) {
-            case 'menurpg': return await ctx.responder(textoMenu());
-            case 'universo': return await cmdUniverso(ctx, possuiPermissaoComando);
-            case 'rpg': return await cmdRpg(ctx);
+            case 'menurpg': resultado = await ctx.responder(textoMenu()); break;
+            case 'universo': resultado = await cmdUniverso(ctx, possuiPermissaoComando); break;
+            case 'rpg': resultado = await cmdRpg(ctx); break;
+            case 'escola': resultado = await cmdEscola(ctx); break;
         }
+
+        // Aviso de turno da Escola Jujutsu: sem cron, dispara depois de uma ação
+        // do RPG no grupo (o próprio !escola já mostra o estado, então fica de fora).
+        if (!ctx.pularAvisoEscola && ctx.personagem && Number(ctx.universoId) === 2) {
+            const escolaMod = carregarOpcional('escola');
+            if (escolaMod && typeof escolaMod.avisarTurno === 'function') {
+                escolaMod.avisarTurno(ctx, ctx.personagem).catch(() => {});
+            }
+        }
+        return resultado;
     } catch (e) {
         console.error(`[RPG] Erro no comando !${comando}:`, e);
         await ctx.responder('⚠️ Algo deu errado no RPG. Tente de novo em instantes.').catch(() => {});

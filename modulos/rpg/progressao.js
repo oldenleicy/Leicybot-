@@ -21,6 +21,7 @@
 const Universos = require('./universos');
 const Jogador = require('./jogador');
 const Restricoes = require('./dados/jjk_restricoes');
+const EscolaDados = require('./dados/jjk_escola');
 
 const CONFIG = {
     treino: { cooldown_min: 15, custo: { vit: 10, esp: 10 }, ded_base: 10, xp: 10 },
@@ -381,7 +382,8 @@ async function cmdTreinar(ctx, args, regras) {
     gastarEnergia(p, custo);
     const rendDia = rendimentoDiario(p, agora);                // 1 até o teto de dedicação, 0,25 depois
     const rendInst = rendimentoInstabilidade(p, agora);        // 1 sem instabilidade, até 0,5
-    const rend = rendDia * rendInst;
+    const rendEscola = EscolaDados.fatorDefasagem(p);          // 1 sem matrícula/defasagem, até 0,6
+    const rend = rendDia * rendInst * rendEscola;
     const ded = atualizarDia(p, agora);
     const mult = multiplicadorStreak(ded.streak);
     const ganhoDed = registrarDedicacao(p, CONFIG.treino.ded_base * mult, agora);
@@ -423,6 +425,7 @@ async function cmdTreinar(ctx, args, regras) {
         const motivos = [];
         if (rendDia < 1) motivos.push('limite diário de dedicação');
         if (rendInst < 1) motivos.push('instabilidade');
+        if (rendEscola < 1) motivos.push('defasagem da escola');
         corpo += `\n😮‍💨 Rendimento reduzido (${Math.round(rend * 100)}%)${motivos.length ? ': ' + motivos.join(' e ') : ''}.`;
     }
     corpo += `\n\n${linhaEnergias(p, universo)}\n⏳ Próxima sessão em ${CONFIG.treino.cooldown_min} min.`;
