@@ -9,6 +9,7 @@ const Progressao = require('./progressao');
 const Combate = require('./combate');
 const DadosClas = require('./dados/jjk_clas');
 const Restricoes = require('./dados/jjk_restricoes');
+const EscolaDados = require('./dados/jjk_escola');
 
 // Barra de progresso em texto: ▰▰▰▱▱▱▱▱▱▱
 function barra(valor, maximo, tamanho = 10) {
@@ -248,6 +249,7 @@ function ajudaRpg() {
 ➔ Teto de ${P.teto_diario} pontos de dedicação por dia; dias seguidos dão bônus de +${Math.round(P.streak.bonus_dia * 100)}% por dia (até ${P.streak.max_dias} dias)
 ➔ \`!rpg avancar\` — tenta subir de patamar (\`!rpg avancar forcar\` sobe sem estar pronto, mas cobra instabilidade)
 ➔ \`!rpg restricao\` — Restrições Celestiais *permanentes* do 🌀 Jujutsu Kaisen: requisitos, efeitos e ativação
+🏫 \`!escola\` — aulas da Escola Jujutsu (a partir do Grau 3), presença e defasagem
 🧭 *Mundo:* \`!rpg explorar\` e \`!rpg coletar\` · \`!rpg missoes\` e \`!rpg missao aceitar|escolher|abandonar\`
 🎒 *Itens:* \`!rpg inventario\` · \`!rpg loja\` · \`!rpg comprar [item] [qtd]\` · \`!rpg usar [item]\`
 ⚔️ *Duelos:* veja \`!ajuda duelorpg\`
@@ -285,12 +287,31 @@ function ajudaDuelo() {
 🏆 Veja quem lidera em \`!rpg rank duelos\`.`;
 }
 
-// Devolve o guia pedido ('rpg' | 'universo' | 'duelorpg') ou null se não for do RPG.
+function ajudaEscola() {
+    const E = EscolaDados;
+    return banner('🏫', '𝗘𝗦𝗖𝗢𝗟𝗔 𝗝𝗨𝗝𝗨𝗧𝗦𝗨') +
+`💧 *O que é?* A Escola Jujutsu é o jeito mais eficiente de evoluir no 🌀 Jujutsu Kaisen — mas cobra presença. Só existe no universo 2 e dentro de grupos com ele ligado.
+🌊 *Como usar:*
+➔ \`!escola\` — aula do dia, turnos e sua situação (presenças, defasagem e semana)
+➔ \`!escola matricular\` — abre a matrícula a partir do *Grau 3*
+➔ \`!escola entrar [atributo]\` — assistir dentro da janela de um turno
+➔ \`!escola responder 1|2|3\` — responder à pergunta do professor e receber o treino
+➔ \`!escola repor\` — remove ${E.CONFIG.reposicao_qtd} pontos de defasagem por ${E.CONFIG.reposicao_custo} 💴
+🕐 *Horários (Maputo):* dois turnos por dia útil, *13h* e *19h*, a mesma aula nos dois, com janela de ${E.CONFIG.janela_min} min. Basta assistir a um; os dois no mesmo dia não rendem mais. Sábado tem aula opcional de Energia Reversa.
+📚 *Aulas:* ${E.aulasDaSemana().map(x => `${x.dia.slice(0, 3)} ${x.aula.emoji} ${x.aula.nome}`).join(' · ')}
+🎯 *Nota:* a resposta vale *A*, *B* ou *C* — a melhor opção rende mais XP e dedicação. A aula treina os atributos do dia (e, na sexta, mais um à sua escolha).
+📉 *Defasagem:* cada dia útil sem presença soma 1 ponto (até ${E.CONFIG.defasagem_max}); cada ponto corta ${Math.round(E.CONFIG.perda_por_ponto * 100)}% do treino (até −${E.CONFIG.defasagem_max * E.CONFIG.perda_por_ponto * 100}%). Assistir a uma aula remove 1 ponto.
+🎁 *Bônus semanal:* assistir a 4 dos 5 dias úteis dá +${E.CONFIG.bonus_semanal} de dedicação.
+⛓️ *Restrição Celestial:* atributos travados pela restrição não recebem treino da aula.`;
+}
+
+// Devolve o guia pedido ('rpg' | 'universo' | 'duelorpg' | 'escola') ou null se não for do RPG.
 function textoAjuda(chave) {
     switch (semAcentoSimples(chave)) {
         case 'rpg': case 'menurpg': return ajudaRpg();
         case 'universo': case 'universos': return ajudaUniverso();
         case 'duelorpg': case 'duelosrpg': return ajudaDuelo();
+        case 'escola': case 'escolajujutsu': return ajudaEscola();
         default: return null;
     }
 }
