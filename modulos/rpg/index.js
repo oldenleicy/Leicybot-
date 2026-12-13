@@ -51,6 +51,7 @@ const SUBCOMANDOS = {
     restricao:  { arquivo: 'restricoes', personagem: true,  uso: 'restricao [fisico|espiritual] [confirmar]', desc: 'Restrições Celestiais permanentes de Jujutsu Kaisen.' },
     escola:     { arquivo: 'escola',     personagem: true,  uso: 'escola [entrar|responder|repor]', desc: 'Escola Jujutsu: aulas, presença e defasagem.' },
     falar:     { arquivo: 'npcia',     personagem: false, universo: false, uso: 'falar [npc] [mensagem]', desc: 'Conversa com um NPC (Gojo, Yaga, ...).' },
+    mentor:    { arquivo: 'mentor',    personagem: true,  uso: 'mentor [npc|aceitar|recusar]', desc: 'Mentoria: ver/aceitar convite ou pedir mentor.' },
     rank:       { arquivo: 'ranking',    personagem: false, uso: 'rank [tipo] [global]', desc: 'Rankings do universo (poder, duelos, missões...).' },
     cla:        { arquivo: 'cla',        personagem: false, uso: 'cla [lista|nome]',    desc: 'Listar e consultar os clãs de Jujutsu Kaisen.' },
     distribuir: { arquivo: 'distribuir', personagem: false, universo: false, uso: 'distribuir [atributo] [pontos]', desc: 'Distribuir os 20 pontos livres depois de escolher o clã.' }
@@ -281,8 +282,10 @@ async function cmdRpg(ctx) {
 
     if (entrada.universo !== false) {
         // Universo do contexto (o cadastro aceita número explícito: !rpg cadastrar 2;
-        // a Escola Jujutsu é sempre do universo 2).
-        const explicito = sub === 'cadastrar' ? Universos.normalizarId(args[1]) : (sub === 'escola' ? 2 : null);
+        // Escola/Mentoria NPC são sempre do universo 2).
+        const explicito = sub === 'cadastrar'
+            ? Universos.normalizarId(args[1])
+            : ((sub === 'escola' || sub === 'mentor') ? 2 : null);
         const res = resolverUniversoContexto(db, from, u, explicito);
         if (res.erro) return responder(res.erro);
 
@@ -360,6 +363,29 @@ const rpgModulo = async (sock, msg, comando, args, db, salvarDB, possuiPermissao
             case 'universo': resultado = await cmdUniverso(ctx, possuiPermissaoComando); break;
             case 'rpg': resultado = await cmdRpg(ctx); break;
             case 'escola': resultado = await cmdEscola(ctx); break;
+        }
+
+        // Presença/gatilhos NPC (7I): registra ação e tenta fala espontânea.
+        if (ctx.personagem && Number(ctx.universoId) === 2 && !ctx.pularPresenca) {
+            const presencaMod = carregarOpcional('presenca');
+            if (presencaMod) {
+                try {
+                    const evento = ctx._eventoPresenca || ((ctx.args && ctx.args[0]) ? String(ctx.args[0]).toLowerCase() : (typeof comando === 'string' ? comando : 'acao'));
+                    if (typeof presencaMod.registrarAcao === 'function') presencaMod.registrarAcao(ctx, evento);
+                    // Não dispara gatilho durante duelos ativos nem quando o próprio subcomando é falar/mentor (evita spam)
+                    const sub = (ctx.args && ctx.args[0]) ? String(ctx.args[0]).toLowerCase() : '';
+                    const pulaGatilho = sub === 'falar' || sub === 'mentor' || sub === 'desafiar' || sub === 'aceitar' || sub === 'recusar' || sub === 'agir';
+                    if (!pulaGatilho && typeof presencaMod.tentarGatilho === 'function') {
+                        const msgNpc = await presencaMod.tentarGatilho(ctx, evento);
+                        if (msgNpc) {
+                            salvarDB(db);
+                            await sock.sendMessage(from, { text: msgNpc }, { quoted: msg }).catch(() => {});
+                        }
+                    } else {
+                        salvarDB(db);
+                    }
+                } catch (e) { /* presença nunca deve quebrar comando */ }
+            }
         }
 
         // Aviso de turno da Escola Jujutsu: sem cron, dispara depois de uma ação
