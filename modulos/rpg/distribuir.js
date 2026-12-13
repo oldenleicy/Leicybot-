@@ -6,6 +6,7 @@ const Jogador = require('./jogador');
 const Narrador = require('./narrador');
 const DadosClas = require('./dados/jjk_clas');
 const CadastroJjk = require('./dados/jjk_cadastro');
+const Personalidade = require('./personalidade');
 
 const TOTAL_PONTOS = 20;
 const MAXIMO_FINAL = 25;
@@ -157,6 +158,10 @@ async function concluir(ctx, sessao, automatica = false) {
         personagem.atributos[chaveAtributo] += sessao.pontos[chaveAtributo] || 0;
     });
     personagem.pontos_livres = 0;
+    // Pilares de personalidade (7J)
+    if (!Array.isArray(personagem.pilares) || personagem.pilares.length === 0) {
+        personagem.pilares = Personalidade.rolarPilares(2);
+    }
     sessao.ctx.salvarDB(sessao.ctx.db);
     limpar(sessao);
 
@@ -164,8 +169,11 @@ async function concluir(ctx, sessao, automatica = false) {
         .filter(def => sessao.pontos[def.chave] > 0)
         .map(def => `${def.nome} +${sessao.pontos[def.chave]}`)
         .join(' · ');
+    const linhasPilares = Personalidade.linhasPilares(personagem.pilares);
+    const blocoPilares = linhasPilares.length ? `\n🎭 *Pilares de personalidade:*\n${linhasPilares.map(l => '• ' + l).join('\n')}\n` : '';
     const fechamento = `🎉 *${personagem.nome}* está pronto(a) em 🌀 *Jujutsu Kaisen*!\n` +
         `🧬 Clã: *${sessao.cla.nome}* · Técnica herdada: ${sessao.cla.tecnica_herdada}\n` +
+        blocoPilares +
         `${automatica ? (faltavamPontos ? '⏱️ Os pontos que faltavam foram completados automaticamente pelo perfil do clã.' : '⏱️ A distribuição foi gravada automaticamente ao fim do prazo.') : '✅ Os 20 pontos livres foram confirmados.'}\n` +
         `📈 ${totalTexto}\n\n` +
         `Veja a ficha com *!rpg perfil* · confira os clãs com *!rpg cla*.`;

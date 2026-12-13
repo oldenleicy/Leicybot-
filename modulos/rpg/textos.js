@@ -10,6 +10,7 @@ const Combate = require('./combate');
 const DadosClas = require('./dados/jjk_clas');
 const Restricoes = require('./dados/jjk_restricoes');
 const EscolaDados = require('./dados/jjk_escola');
+const Personalidade = require('./personalidade');
 
 // Barra de progresso em texto: ▰▰▰▱▱▱▱▱▱▱
 function barra(valor, maximo, tamanho = 10) {
@@ -70,6 +71,10 @@ function formatarFicha(personagem, uni) {
         }
     }
     if (restricao) t += `⛓️ *Restrição Celestial:* ${restricao.curto}\n`;
+    if (uni.id === 2) {
+        const pilares = Personalidade.formatarPilares(personagem.pilares);
+        if (pilares && pilares !== '—') t += `🎭 *Pilares:* ${pilares}\n`;
+    }
     t += `🪜 *${uni.nome_patamar}:* ${rotulo}${titulo ? ' — ' + titulo : ''}\n`;
     if (uni.id === 1 && personagem.caminho) {
         const dig = personagem.maestria || 0;
