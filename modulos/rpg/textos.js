@@ -8,6 +8,7 @@ const Jogador = require('./jogador');
 const Progressao = require('./progressao');
 const Combate = require('./combate');
 const DadosClas = require('./dados/jjk_clas');
+const Restricoes = require('./dados/jjk_restricoes');
 
 // Barra de progresso em texto: ▰▰▰▱▱▱▱▱▱▱
 function barra(valor, maximo, tamanho = 10) {
@@ -54,14 +55,20 @@ function formatarFicha(personagem, uni) {
     const caminho = nomeDoCaminho(personagem);
     const stats = personagem.stats || {};
     const ded = personagem.dedicacao || {};
+    const restricao = Restricoes.ativa(personagem);
 
     let t = `🎭 *${personagem.nome.toUpperCase()}*\n${uni.emoji} ${uni.nome}\n\n`;
     t += `👤 ${personagem.idade !== null && personagem.idade !== undefined ? personagem.idade + ' anos' : 'Idade desconhecida'}${personagem.sexo ? ' · ' + personagem.sexo : ''}\n`;
     t += `🧬 *Caminho:* ${caminho || 'ainda não escolhido'}\n`;
     if (uni.id === 2 && personagem.cla) {
         const cla = DadosClas.obterCla(personagem.cla);
-        if (cla) t += `🏯 *Clã:* ${cla.nome}\n🧿 *Técnica herdada:* ${personagem.tecnica_herdada || cla.tecnica_herdada}\n`;
+        if (cla) {
+            const tecnica = personagem.tecnica_herdada || cla.tecnica_herdada;
+            const bloqueio = Restricoes.tecnicaBloqueada(restricao) ? ' 🚫 _(bloqueada pela restrição)_' : '';
+            t += `🏯 *Clã:* ${cla.nome}\n🧿 *Técnica herdada:* ${tecnica}${bloqueio}\n`;
+        }
     }
+    if (restricao) t += `⛓️ *Restrição Celestial:* ${restricao.curto}\n`;
     t += `🪜 *${uni.nome_patamar}:* ${rotulo}${titulo ? ' — ' + titulo : ''}\n`;
     if (uni.id === 1 && personagem.caminho) {
         const dig = personagem.maestria || 0;
@@ -90,6 +97,7 @@ function formatarFicha(personagem, uni) {
 function linhaAtributos(personagem) {
     const a = personagem.atributos || {};
     const dados = Jogador.dadosAtributos(personagem.universo);
+    const restricao = Restricoes.ativa(personagem);
     if (!dados) {
         return Universos.ATRIBUTOS
             .map(x => `${x.emoji} ${x.nome} ${a[x.chave] || 0}`)
@@ -97,7 +105,10 @@ function linhaAtributos(personagem) {
     }
     // Universo 2: 13 atributos em 3 grupos + os 4 básicos derivados que o motor usa
     const linhas = dados.grupos.map(g => {
-        const itens = dados.atributos.filter(x => x.grupo === g.id).map(x => `${x.curto || x.nome} ${a[x.chave] || 0}`);
+        const itens = dados.atributos.filter(x => x.grupo === g.id).map(x => {
+            const trava = Restricoes.estadoAtributo(restricao, x.chave) === 'zerado' ? ' 🔒' : '';
+            return `${x.curto || x.nome} ${a[x.chave] || 0}${trava}`;
+        });
         return `${g.emoji} *${g.nome}:* ${itens.join(' · ')}`;
     });
     const b = Jogador.atributosBasicos(personagem);
@@ -122,6 +133,7 @@ function textoAtributos(personagem, uni, args) {
     const dados = Jogador.dadosAtributos(uni.id);
     const a = personagem.atributos || {};
     const busca = (args || []).join(' ').trim();
+    const restricao = Restricoes.ativa(personagem);
 
     // Detalhe de um atributo
     if (busca) {
@@ -131,23 +143,32 @@ function textoAtributos(personagem, uni, args) {
         const valor = Number(a[chave]) || 0;
         const teto = tetoDe(personagem, chave);
         const xp = (personagem.treino && personagem.treino.xp && personagem.treino.xp[chave]) || 0;
+        const estado = Restricoes.estadoAtributo(restricao, chave);
         let t = `${def.emoji} *${def.nome.toUpperCase()}*\n`;
         if (def.desc) t += `_${def.desc}_\n`;
         t += `\n➔ Valor: *${valor}* / ${teto}  ${barra(valor, teto)}\n`;
-        t += `➔ Treino: ${xp}/${custoDe(personagem, valor)} XP para o próximo ponto\n`;
-        t += `\n🏋️ Treine com *!rpg treinar ${def.nome.toLowerCase()}*.`;
+        if (estado === 'zerado') {
+            t += '➔ 🚫 *Zerado e travado pela Restrição Celestial* — não pode ser treinado.\n';
+        } else {
+            t += `➔ Treino: ${xp}/${custoDe(personagem, valor)} XP para o próximo ponto\n`;
+            if (estado === 'aberto') t += `➔ ⛓️ *Aberto pela Restrição Celestial* — teto ${Restricoes.TETO_ABERTO}.\n`;
+            if (estado === 'blindado') t += '➔ 🛡️ *Blindado pela Restrição* — permanece no teto do clã.\n';
+            t += `\n🏋️ Treine com *!rpg treinar ${def.nome.toLowerCase()}*.`;
+        }
         return t;
     }
 
     // Lista completa
     let t = `🧬 *ATRIBUTOS — ${personagem.nome.toUpperCase()}*\n${uni.emoji} ${uni.nome} · ${Universos.rotuloPatamar(uni.id, personagem)}\n`;
+    if (restricao) t += `⛓️ *${restricao.curto}:* atributos selados marcados com 🔒 · abertos até ${Restricoes.TETO_ABERTO}.\n`;
     const grupos = dados ? dados.grupos : [{ id: null, nome: null, emoji: '' }];
     grupos.forEach(g => {
         const itens = lista.filter(x => g.id === null || x.grupo === g.id);
         if (g.nome) t += `\n${g.emoji} *${g.nome}*\n`; else t += '\n';
         itens.forEach(x => {
             const valor = Number(a[x.chave]) || 0;
-            t += `${x.emoji} ${x.nome}: *${valor}*/${tetoDe(personagem, x.chave)}\n`;
+            const trava = Restricoes.estadoAtributo(restricao, x.chave) === 'zerado' ? ' 🔒' : '';
+            t += `${x.emoji} ${x.nome}: *${valor}*/${tetoDe(personagem, x.chave)}${trava}\n`;
         });
     });
     if (dados) {
@@ -226,6 +247,7 @@ function ajudaRpg() {
 ➔ \`!rpg atributos [nome]\` — seus atributos, limites e o que falta para o próximo ponto (no 🌀 Jujutsu Kaisen são 13, ex.: \`!rpg treinar velocidade\`)
 ➔ Teto de ${P.teto_diario} pontos de dedicação por dia; dias seguidos dão bônus de +${Math.round(P.streak.bonus_dia * 100)}% por dia (até ${P.streak.max_dias} dias)
 ➔ \`!rpg avancar\` — tenta subir de patamar (\`!rpg avancar forcar\` sobe sem estar pronto, mas cobra instabilidade)
+➔ \`!rpg restricao\` — Restrições Celestiais *permanentes* do 🌀 Jujutsu Kaisen: requisitos, efeitos e ativação
 🧭 *Mundo:* \`!rpg explorar\` e \`!rpg coletar\` · \`!rpg missoes\` e \`!rpg missao aceitar|escolher|abandonar\`
 🎒 *Itens:* \`!rpg inventario\` · \`!rpg loja\` · \`!rpg comprar [item] [qtd]\` · \`!rpg usar [item]\`
 ⚔️ *Duelos:* veja \`!ajuda duelorpg\`

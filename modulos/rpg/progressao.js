@@ -20,6 +20,7 @@
 
 const Universos = require('./universos');
 const Jogador = require('./jogador');
+const Restricoes = require('./dados/jjk_restricoes');
 
 const CONFIG = {
     treino: { cooldown_min: 15, custo: { vit: 10, esp: 10 }, ded_base: 10, xp: 10 },
@@ -235,6 +236,17 @@ function custoDoFoco(p, valor) {
     return custo !== null ? custo : custoAtributo(valor);
 }
 
+// Aviso quando a restrição ativa do personagem deixa uma especialização sem
+// nenhuma habilidade de duelo. Não proíbe a escolha, mas o jogador é avisado.
+function avisoRestricaoCaminho(p, universoId, caminho) {
+    if (Number(universoId) !== 2) return '';
+    const restricao = Restricoes.ativa(p);
+    if (!restricao) return '';
+    const dadosDuelo = Universos.carregarDados(universoId, 'duelo');
+    if (!Restricoes.caminhoSemHabilidades(restricao, caminho.id, dadosDuelo)) return '';
+    return `\n\n🚫 *Atenção:* a *${restricao.nome}* bloqueia todas as habilidades desta especialização.`;
+}
+
 async function cmdCaminho(ctx, args, regras) {
     const { personagem: p, universo, universoId, db, salvarDB, responder } = ctx;
     const caminhos = regras.lore.caminhos;
@@ -256,7 +268,8 @@ async function cmdCaminho(ctx, args, regras) {
         if (caminhos.length > 8) {
             // Muitos caminhos: lista compacta (os detalhes aparecem ao pedir um caminho específico).
             caminhos.forEach((c, i) => {
-                t += `\n*${i + 1}.* ${c.emoji ? c.emoji + ' ' : ''}${c.nome} · ${rotuloAtributoCaminho(universoId, c.atributo_principal)}`;
+                const bloqueio = avisoRestricaoCaminho(p, universoId, c) ? ' ⛔' : '';
+                t += `\n*${i + 1}.* ${c.emoji ? c.emoji + ' ' : ''}${c.nome} · ${rotuloAtributoCaminho(universoId, c.atributo_principal)}${bloqueio}`;
             });
             t += '\n\nPara ver os detalhes de um caminho: *!rpg caminho [número ou nome]*\n⚠️ A escolha é *definitiva*.';
             return responder(t);
@@ -279,7 +292,7 @@ async function cmdCaminho(ctx, args, regras) {
         const escada = ehJjk
             ? `Grau 4 → Grau 3 → Grau 2 → Grau 1 → Grau Especial`
             : caminho.sequencias.join(' → ');
-        return responder(`🧬 *${caminho.nome}*\n\n_${caminho.estilo}_\n\n➔ Você começa como ${comeco}\n➔ Foco: ${foco}\n➔ Progressão: ${escada}\n\n⚠️ A escolha é *definitiva*. Para confirmar:\n*!rpg caminho ${caminho.id} confirmar*`);
+        return responder(`🧬 *${caminho.nome}*\n\n_${caminho.estilo}_\n\n➔ Você começa como ${comeco}\n➔ Foco: ${foco}\n➔ Progressão: ${escada}${avisoRestricaoCaminho(p, universoId, caminho)}\n\n⚠️ A escolha é *definitiva*. Para confirmar:\n*!rpg caminho ${caminho.id} confirmar*`);
     }
 
     p.caminho = caminho.id;
@@ -348,6 +361,9 @@ async function cmdTreinar(ctx, args, regras) {
                 ? '🎭 Você já completou o *domínio da técnica* desta etapa. Reúna materiais, conclua exorcismos, passe no exame e use *!rpg avancar*.'
                 : '🎭 Você já *digeriu* completamente esta poção. Reúna os ingredientes e use *!rpg avancar*.');
         }
+    } else if (Jogador.atributoBloqueado(p, foco)) {
+        const restricao = Restricoes.ativa(p);
+        return responder(`🚫 Seu atributo *${Jogador.rotuloAtributo(universoId, foco)}* foi *zerado e travado* pela ${restricao ? `*${restricao.nome}*` : 'Restrição Celestial'}.\n\nEle não pode mais ser treinado. Use os atributos que a restrição abriu.`);
     } else if ((p.atributos[foco] || 0) >= tetoDoFoco(p, foco)) {
         if (Universos.universoAmpliado(universoId)) {
             return responder(`💪 Seu atributo *${Jogador.rotuloAtributo(universoId, foco)}* já está no limite atual (${tetoDoFoco(p, foco)}). O limite sobe quando você avança de ${universo.nome_patamar.toLowerCase()}.`);
@@ -441,6 +457,7 @@ function aplicarAvanco(p, formula, caminho) {
 function requisitosDaProvaJjk(personagem, prova) {
     return Object.entries(prova || {}).map(([chave, minimo]) => ({
         chave,
+        efetiva: Jogador.chaveRequisito(personagem, chave),
         minimo,
         atual: Jogador.valorAtributoParaRequisito(personagem, chave)
     }));
@@ -483,8 +500,9 @@ async function cmdAvancarJjk(ctx, args, regras) {
     const pedirExame = ['exame', 'prova', 'provas'].includes(semAcento((args || [])[0]));
 
     const linhasProva = requisitosProva.map(r => {
-        const def = Universos.ATRIBUTOS.find(a => a.chave === r.chave) || { emoji: '', nome: r.chave };
-        return `${r.atual >= r.minimo ? '✅' : '❌'} ${def.emoji} ${def.nome}: ${r.atual}/${r.minimo}`;
+        const def = Universos.ATRIBUTOS.find(a => a.chave === r.efetiva) || { emoji: '', nome: r.efetiva };
+        const nota = r.efetiva !== r.chave ? ' _(pela restrição)_' : '';
+        return `${r.atual >= r.minimo ? '✅' : '❌'} ${def.emoji} ${def.nome}${nota}: ${r.atual}/${r.minimo}`;
     });
     if (pedirExame) {
         if (exameFeito) return responder(`📋 Você já passou no exame para *${Universos.rotuloPatamar(universoId, { patamar: alvo, caminho: p.caminho })}*. Use *!rpg avancar* quando os outros requisitos estiverem completos.`);

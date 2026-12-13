@@ -15,6 +15,7 @@
 // Habilidades e vantagens entre caminhos vêm de dados/<universo>_duelo.js.
 
 const Jogador = require('./jogador');
+const Restricoes = require('./dados/jjk_restricoes');
 
 const CONFIG = {
     rodadas_max: 12,
@@ -61,7 +62,10 @@ function montarCombatente(personagem, dadosDuelo) {
     const a = Jogador.atributosBasicos(personagem);
     const pat = personagem.patamar || 0;
     const hpMax = arred(CONFIG.hp.base + CONFIG.hp.por_forca * (a.forca || 0) + CONFIG.hp.por_espirito * (a.espirito || 0) + CONFIG.hp.por_patamar * pat);
-    const voto = dadosDuelo && dadosDuelo.votos && personagem.voto ? (dadosDuelo.votos[personagem.voto] || null) : null;
+    const restricao = Restricoes.ativa(personagem);
+    const votoBruto = dadosDuelo && dadosDuelo.votos && personagem.voto ? (dadosDuelo.votos[personagem.voto] || null) : null;
+    // Votos de energia ficam suspensos por uma restrição que fecha a energia.
+    const voto = Restricoes.votoBloqueado(restricao, votoBruto) ? null : votoBruto;
     const limitesVoto = voto && voto.limites ? voto.limites : {};
     const enMaxBase = arred(CONFIG.energia.base + CONFIG.energia.por_espirito * (a.espirito || 0) + CONFIG.energia.por_patamar * pat);
     const enMax = Math.max(5, arred(enMaxBase * (limitesVoto.energia_max_mult || 1)));
@@ -75,7 +79,10 @@ function montarCombatente(personagem, dadosDuelo) {
     }
     const habilidades = (dadosDuelo && dadosDuelo.habilidades && personagem.caminho
         ? (dadosDuelo.habilidades[personagem.caminho] || []) : [])
-        .filter(h => (h.min_patamar || 0) <= pat);
+        .filter(h => (h.min_patamar || 0) <= pat)
+        // Restrição Celestial: o Selo Físico perde habilidades de energia; o
+        // Selo Espiritual perde as habilidades físicas e de arma.
+        .filter(h => !Restricoes.habilidadeBloqueada(restricao, h));
 
     return {
         nome: personagem.nome,
@@ -87,6 +94,7 @@ function montarCombatente(personagem, dadosDuelo) {
         enMax, en: enMax,
         habilidades,
         voto,
+        restricao,
         status: { marcado: 0, enfraquecido: 0, escudo: 0, foco: 0 }
     };
 }
@@ -101,6 +109,7 @@ function acoesDe(c) {
     const tiposProibidos = limites.tipos_acao_proibidos || [];
     const idsProibidos = limites.acoes_proibidas || [];
     return [...ACOES_BASE, ...habs]
+        .filter(a => !Restricoes.acaoBaseBloqueada(c.restricao, a))
         .filter(a => !tiposProibidos.includes(a.tipo) && !idsProibidos.includes(a.id))
         .map(a => {
             if (a.id.startsWith('hab_') && limites.custo_habilidade_mult) {

@@ -48,6 +48,7 @@ const SUBCOMANDOS = {
     acao:       { arquivo: 'duelos',     personagem: false, universo: false, uso: 'acao [n]',           desc: 'Escolher sua ação no duelo.' },
     desistir:   { arquivo: 'duelos',     personagem: false, universo: false, uso: 'desistir',           desc: 'Desistir do duelo em andamento.' },
     voto:       { arquivo: 'votos',      personagem: true,  uso: 'voto [id|aceitar]', desc: 'Assumir um Voto Vinculante em Jujutsu Kaisen.' },
+    restricao:  { arquivo: 'restricoes', personagem: true,  uso: 'restricao [fisico|espiritual] [confirmar]', desc: 'Restrições Celestiais permanentes de Jujutsu Kaisen.' },
     rank:       { arquivo: 'ranking',    personagem: false, uso: 'rank [tipo] [global]', desc: 'Rankings do universo (poder, duelos, missões...).' },
     cla:        { arquivo: 'cla',        personagem: false, uso: 'cla [lista|nome]',    desc: 'Listar e consultar os clãs de Jujutsu Kaisen.' },
     distribuir: { arquivo: 'distribuir', personagem: false, universo: false, uso: 'distribuir [atributo] [pontos]', desc: 'Distribuir os 20 pontos livres depois de escolher o clã.' }
