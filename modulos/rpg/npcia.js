@@ -90,11 +90,13 @@ function resumoConversa(c) {
     return ultimas.map(m => `"${m}"`).join(', ');
 }
 
-async function gerarFala(npc, c) {
+async function gerarFala(npc, c, resumoJog = '') {
     let texto = null;
     try {
         const ultima = c ? c.ultimaMensagem : null;
-        const partes = [`Conversação recente (até ${MAX_MENSAGENS_CONTEXTO} últimas): ${resumoConversa(c) || '(nenhuma)'}.`];
+        const partes = [];
+        if (resumoJog) partes.push(String(resumoJog));
+        partes.push(`Conversação recente (até ${MAX_MENSAGENS_CONTEXTO} últimas): ${resumoConversa(c) || '(nenhuma)'}.`);
         if (ultima) partes.push(`O jogador acabou de dizer: "${ultima}".`);
         const usuario = partes.join('\n');
         texto = await GROQ.chamarIA({
@@ -110,7 +112,14 @@ async function gerarFala(npc, c) {
         const idx = (ultima ? String(ultima).length : 0) % npc.falas_reserva.length;
         texto = npc.falas_reserva[idx % npc.falas_reserva.length];
     }
-    return filtrarFala(texto);
+    const filtrada = filtrarFala(texto);
+    // Nunca retornar vazio (pode acontecer se o filtro removeu tudo).
+    if (!filtrada) {
+        const ultima = c ? c.ultimaMensagem : null;
+        const idx = (ultima ? String(ultima).length : 0) % npc.falas_reserva.length;
+        return npc.falas_reserva[idx % npc.falas_reserva.length];
+    }
+    return filtrada;
 }
 
 // ── Entrada: !rpg falar [npc] [mensagem] ───────────────────────
@@ -129,6 +138,24 @@ function registrarMensagem(c, mensagem) {
     c.trocas += 1;
 }
 
+// Resumo curto do jogador para o prompt (clã, grau, caminho) quando disponível.
+function resumoJogador(ctx) {
+    try {
+        const p = ctx && ctx.personagem;
+        if (!p) return '';
+        const partes = [];
+        if (p.nome) partes.push(`nome: ${p.nome}`);
+        if (p.cla && p.cla.nome) partes.push(`clã: ${p.cla.nome}`);
+        else if (p.cla) partes.push(`clã: ${p.cla}`);
+        if (p.grau) partes.push(`grau: ${p.grau}`);
+        if (p.caminho) partes.push(`caminho: ${p.caminho}`);
+        if (p.nivel) partes.push(`nível: ${p.nivel}`);
+        return partes.length ? `Jogador: ${partes.join(', ')}.` : '';
+    } catch (e) {
+        return '';
+    }
+}
+
 async function executar(ctx, sub, args = []) {
     const { from, sender, responder } = ctx;
     if (!(args || []).length) {
@@ -145,15 +172,15 @@ async function executar(ctx, sub, args = []) {
 
     limparExpiradas();
     let c = garantirConversa(from, sender);
-    // Se a conversa já atingiu o teto, recomeça do zero.
-    if (c && c.trocas >= MAX_TROC) {
+    // Se trocou de NPC, ou a conversa já atingiu o teto, recomeça do zero.
+    if (c && (c.trocas >= MAX_TROC || c.npcId !== npc.id)) {
         conversas.delete(chave(from, sender));
         c = null;
     }
     if (!c) c = novaConversa(from, sender, npc.id);
     registrarMensagem(c, mensagem);
 
-    const fala = await gerarFala(npc, c);
+    const fala = await gerarFala(npc, c, resumoJogador(ctx));
     return responder(fala);
 }
 
@@ -164,18 +191,44 @@ async function tratarResposta(sock, msg, db, salvarDB, from, sender, texto) {
         limparExpiradas();
         const c = garantirConversa(from, sender);
         if (!c) return false;
+
+        // Se a conversa já atingiu o teto, encerra de forma limpa.
+        if (c.trocas >= MAX_TROC) {
+            conversas.delete(chave(from, sender));
+            try {
+                await sock.sendMessage(from, { text: '⏳ A conversa com o NPC chegou ao fim (limite de trocas). Para falar de novo, use *!rpg falar [npc] [mensagem]*.' }, { quoted: msg });
+            } catch (e) { /* ignore */ }
+            return true;
+        }
+
         // O texto da mensagem (não comando) entra na conversa como nova mensagem.
         registrarMensagem(c, texto);
-        if (c.trocas > MAX_TROC) c.encerrada = true;
 
         const npc = NPCS.obterNpc(c.npcId);
-        if (!npc) return false;
-        const fala = await gerarFala(npc, c);
+        if (!npc) {
+            conversas.delete(chave(from, sender));
+            return false;
+        }
+
+        // Monta contexto do jogador (quando houver personagem no universo 2).
+        let resumo = '';
+        try {
+            const Jogador = require('./jogador');
+            const Universos = require('./universos');
+            const u = (db && db.usuarios && db.usuarios[sender]) ? db.usuarios[sender] : null;
+            const pers = u ? Jogador.obterPersonagem(u, '2') : null;
+            if (pers) resumo = resumoJogador({ personagem: pers });
+        } catch (e) { /* contexto opcional */ }
+
+        const fala = await gerarFala(npc, c, resumo);
         try {
             await sock.sendMessage(from, { text: fala }, { quoted: msg });
         } catch (err) {
             console.error('[NPCIA] Falha ao enviar fala:', (err && err.message) || err);
         }
+
+        // Ao atingir o teto, a sessão fica marcada pelo contador; a próxima
+        // mensagem do jogador recebe o aviso de encerramento (bloco acima).
         return true;
     } catch (err) {
         console.error('[NPCIA] Erro ao tratar resposta:', err);
