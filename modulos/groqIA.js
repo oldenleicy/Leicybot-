@@ -26,6 +26,8 @@ const TIMEOUT_GROQ_MS = 8000;
 // mesmo limite — com só 60 tokens a resposta vinha vazia. O tamanho da dica
 // continua curto por causa do prompt (1-2 frases), não deste limite.
 const MAX_TOKENS_DICA = 400;
+// Para fala de NPC (Entrega 7H): raciocínio + saída juntas cabem em 700 tokens.
+const MAX_TOKENS_NPC = 700;
 const EH_MODELO_RACIOCINIO = GROQ_MODELO.startsWith('openai/gpt-oss');
 
 // Define o "personagem" da IA nas duas tarefas que ela pode fazer. Fica
@@ -58,7 +60,8 @@ function vazouAPalavra(respostaIA, palavraSecreta) {
 
 let avisouSemChave = false;
 
-async function chamarGroq(mensagens) {
+async function chamarGroq(mensagens, opcoes = {}) {
+    const maxTokens = Number.isFinite(opcoes.maxTokens) && opcoes.maxTokens > 0 ? opcoes.maxTokens : MAX_TOKENS_DICA;
     const apiKey = process.env.GROQ_API_KEY;
     if (!apiKey) {
         // Antes isto era silencioso e parecia que "a IA não responde".
@@ -83,7 +86,7 @@ async function chamarGroq(mensagens) {
             body: JSON.stringify({
                 model: GROQ_MODELO,
                 messages: mensagens,
-                max_completion_tokens: MAX_TOKENS_DICA,
+                max_completion_tokens: maxTokens,
                 temperature: 0.9, // um pouco de variedade nas frases, sem enlouquecer
                 // Raciocínio curto (mais rápido) e fora da resposta.
                 ...(EH_MODELO_RACIOCINIO ? { reasoning_effort: 'low', include_reasoning: false } : {})
@@ -157,4 +160,14 @@ async function gerarDicaExtra(palavra, dicaJaDada, tentativasErradas) {
     return texto;
 }
 
-module.exports = { gerarDicaInicial, gerarDicaExtra };
+// Gera uma fala de NPC (Entrega 7H). `sistema` é o prompt da ficha do NPC;
+// `usuario` é o contexto curto do jogador. Sem chave, erro ou timeout devolve null.
+async function chamarIA(cfg) {
+    if (!cfg || typeof cfg.sistema !== 'string' || typeof cfg.usuario !== 'string') return null;
+    return chamarGroq([
+        { role: 'system', content: cfg.sistema },
+        { role: 'user', content: cfg.usuario }
+    ], { maxTokens: MAX_TOKENS_NPC });
+}
+
+module.exports = { gerarDicaInicial, gerarDicaExtra, chamarIA };
