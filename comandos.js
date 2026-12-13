@@ -287,6 +287,8 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
             if (isGroup && !(db.config_bot.pausado && sender !== DONO_OFICIAL)) {
                 const tratouRpg = await rpgModulo.tratarRespostaCadastro(sock, msg, db, salvarDB, from, sender, corpoMensagem);
                 if (tratouRpg) return;
+                const tratouNpc = await rpgModulo.tratarRespostaNpc(sock, msg, db, salvarDB, from, sender, corpoMensagem);
+                if (tratouNpc) return;
             }
 
             // v2: !30s — durante uma rodada ativa, qualquer mensagem de texto no

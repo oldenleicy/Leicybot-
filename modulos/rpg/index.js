@@ -50,6 +50,7 @@ const SUBCOMANDOS = {
     voto:       { arquivo: 'votos',      personagem: true,  uso: 'voto [id|aceitar]', desc: 'Assumir um Voto Vinculante em Jujutsu Kaisen.' },
     restricao:  { arquivo: 'restricoes', personagem: true,  uso: 'restricao [fisico|espiritual] [confirmar]', desc: 'Restrições Celestiais permanentes de Jujutsu Kaisen.' },
     escola:     { arquivo: 'escola',     personagem: true,  uso: 'escola [entrar|responder|repor]', desc: 'Escola Jujutsu: aulas, presença e defasagem.' },
+    falar:     { arquivo: 'npcia',     personagem: false, universo: false, uso: 'falar [npc] [mensagem]', desc: 'Conversa com um NPC (Gojo, Yaga, ...).' },
     rank:       { arquivo: 'ranking',    personagem: false, uso: 'rank [tipo] [global]', desc: 'Rankings do universo (poder, duelos, missões...).' },
     cla:        { arquivo: 'cla',        personagem: false, uso: 'cla [lista|nome]',    desc: 'Listar e consultar os clãs de Jujutsu Kaisen.' },
     distribuir: { arquivo: 'distribuir', personagem: false, universo: false, uso: 'distribuir [atributo] [pontos]', desc: 'Distribuir os 20 pontos livres depois de escolher o clã.' }
@@ -391,7 +392,19 @@ async function tratarRespostaCadastro(sock, msg, db, salvarDB, from, sender, tex
     }
 }
 
+async function tratarRespostaNpc(sock, msg, db, salvarDB, from, sender, texto) {
+    try {
+        const npcia = carregarOpcional('npcia');
+        if (!npcia || typeof npcia.tratarResposta !== 'function') return false;
+        return !!(await npcia.tratarResposta(sock, msg, db, salvarDB, from, sender, texto));
+    } catch (e) {
+        console.error('[RPG] Erro ao tratar resposta do NPC:', e);
+        return false;
+    }
+}
+
 module.exports = rpgModulo;
 module.exports.rpgModulo = rpgModulo;
 module.exports.default = rpgModulo;
 module.exports.tratarRespostaCadastro = tratarRespostaCadastro;
+module.exports.tratarRespostaNpc = tratarRespostaNpc;
