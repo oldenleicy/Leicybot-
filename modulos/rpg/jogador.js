@@ -26,10 +26,30 @@ function garantirRpg(u) {
     return u.rpg;
 }
 
+function garantirNpc(p) {
+    if (!p || typeof p !== 'object') return p;
+    if (!p.npc || typeof p.npc !== 'object') {
+        p.npc = { ultimo_acao_ts: 0, ultimo_acao_grupo: null, ultimo_contato_ts: 0, contagem_dia: 0, dia_contagem: '', ultimo_gatilho: null, cooldowns: {}, convite: null };
+    }
+    const n = p.npc;
+    if (typeof n.ultimo_acao_ts !== 'number') n.ultimo_acao_ts = 0;
+    if (n.ultimo_acao_grupo === undefined) n.ultimo_acao_grupo = null;
+    if (typeof n.ultimo_contato_ts !== 'number') n.ultimo_contato_ts = 0;
+    if (typeof n.contagem_dia !== 'number') n.contagem_dia = 0;
+    if (typeof n.dia_contagem !== 'string') n.dia_contagem = '';
+    if (n.ultimo_gatilho === undefined) n.ultimo_gatilho = null;
+    if (!n.cooldowns || typeof n.cooldowns !== 'object') n.cooldowns = {};
+    if (n.convite === undefined) n.convite = null;
+    if (p.mentor === undefined) p.mentor = null;
+    return p;
+}
+
 function obterPersonagem(u, universoId) {
     const id = normalizarId(universoId);
     if (id === null) return null;
-    return garantirRpg(u).personagens[String(id)] || null;
+    const p = garantirRpg(u).personagens[String(id)] || null;
+    if (p) garantirNpc(p);
+    return p;
 }
 
 function temPersonagem(u, universoId) {
@@ -83,7 +103,19 @@ function criarPersonagem(universoId, dados = {}) {
         missao_ativa: null,
         exploracao_ativa: null,
         pity: {},               // contadores de garantia de drop raro
-        stats: { duelos_v: 0, duelos_d: 0, missoes: 0, descobertas: 0 }
+        stats: { duelos_v: 0, duelos_d: 0, missoes: 0, descobertas: 0 },
+
+        mentor: null,           // id do NPC mentor (ou null)
+        npc: {                  // estado NPC (compacto; sem texto de conversa longo)
+            ultimo_acao_ts: 0,
+            ultimo_acao_grupo: null,
+            ultimo_contato_ts: 0,
+            contagem_dia: 0,
+            dia_contagem: '',
+            ultimo_gatilho: null,
+            cooldowns: {},      // { [npcId]: { recusa_ate, negativa_ate } }
+            convite: null       // { npcId, motivo, criado_em, expira_em, compat } | null
+        }
     };
 }
 
@@ -257,7 +289,7 @@ function calcularPoder(personagem) {
 }
 
 module.exports = {
-    obterDataMaputo, garantirRpg,
+    obterDataMaputo, garantirRpg, garantirNpc,
     obterPersonagem, temPersonagem, criarPersonagem, registrarPersonagem,
     maximoEnergia, regenerarEnergias, calcularPoder,
     dadosAtributos, atributosBasicos, valorAtributo, valorAtributoParaRequisito, chaveRequisito,
