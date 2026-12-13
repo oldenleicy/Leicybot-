@@ -83,6 +83,62 @@ function montarSistema(npc) {
     return t;
 }
 
+// ── Despedida / encontro ───────────────────────────────────────
+
+const DESPEDIDAS = [
+    'tchau', 'adeus', 'ate mais', 'até mais', 'ate logo', 'até logo', 'ate', 'até',
+    'valeu', 'falou', 'flw', 'fui', 'vlw', 'obrigado', 'obrigada', 'brigado', 'brigada',
+    'sair', 'encerrar', 'parar', 'stop', 'bye', 'cya', 'fui embora', 'to indo', 'tô indo'
+];
+
+function ehDespedida(texto) {
+    const t = semAcento(String(texto || '')).trim().replace(/[!.,~]+$/g, '').trim();
+    if (!t) return false;
+    // mensagem curta que é exatamente uma despedida (ou começa com despedida direta)
+    if (DESPEDIDAS.some(d => t === d)) return true;
+    // frases curtas tipo "tchau gojo", "valeu nanami"
+    if (t.split(/\s+/).length <= 3 && DESPEDIDAS.some(d => t.startsWith(d))) return true;
+    return false;
+}
+
+function chanceEncontro(npc) {
+    const v = Number(npc && npc.encontro);
+    if (Number.isFinite(v) && v >= 0 && v <= 1) return v;
+    return 0.5;
+}
+
+function tentarEncontrar(npc) {
+    return Math.random() < chanceEncontro(npc);
+}
+
+function mensagemNaoEncontrou(npc) {
+    const nomes = {
+        gojo: 'Você procurou por Gojo Satoru, mas ele parece estar em outro lugar (ou simplesmente decidiu não aparecer).',
+        nanami: 'Você procurou por Nanami, mas ele estava ocupado com trabalho e não foi encontrado agora.',
+        yaga: 'Você procurou pelo Diretor Yaga, mas ele não estava por perto no momento.',
+        ieiri: 'Você procurou por Ieiri, mas ela não foi encontrada na enfermaria agora.',
+        kusakabe: 'Você procurou por Kusakabe, mas ele sumiu discretamente antes de você chegar.',
+        'mei mei': 'Você procurou por Mei Mei, mas ela não apareceu... talvez não valesse o tempo dela.',
+        utahime: 'Você procurou por Utahime, mas ela não estava disponível no momento.',
+        maki: 'Você procurou por Maki, mas não a encontrou desta vez.'
+    };
+    return '🔎 ' + (nomes[npc.id] || `Você procurou por ${npc.nome}, mas não conseguiu encontrá-lo agora.`) + '\n\nTente de novo com *!rpg falar ' + npc.id + ' [mensagem]*.';
+}
+
+function mensagemDespedida(npc) {
+    const msgs = {
+        gojo: 'Gojo acena de leve, com um sorriso. "Até. Não demora pra ficar interessante, hein?"',
+        nanami: 'Nanami ajusta a gravata. "Certo. Volte ao que importa."',
+        yaga: 'Yaga faz um aceno firme. "Vá. E cuide-se."',
+        ieiri: 'Ieiri faz um gesto displicente. "Tá. Não apareça quebrado de novo."',
+        kusakabe: '"... Até." Kusakabe já estava indo embora.',
+        'mei mei': 'Mei Mei sorri de canto. "Hmm. Tempo é dinheiro. Até."',
+        utahime: 'Utahime cruza os braços. "Certo. Vá com juízo."',
+        maki: 'Maki acena rápido. "Tá. Se cuida."'
+    };
+    return '👋 ' + (msgs[npc.id] || `${npc.nome} se despede e segue o caminho.`);
+}
+
 // ── Geração da fala ─────────────────────────────────────────────
 
 function resumoConversa(c) {
@@ -126,8 +182,9 @@ async function gerarFala(npc, c, resumoJog = '') {
 
 function ajudaTexto() {
     return '🏫 Conversa com um NPC do universo 2.\n\n' +
-        '➔ *!rpg falar gojo oi* — fala com Gojo (o NPC responde com uma fala).\n' +
-        '➔ A conversa dura até 10 trocas ou 20 min; responda com *!rpg falar gojo <mensagem>* ou com reply.';
+        '➔ *!rpg falar gojo oi* — procura o NPC e tenta falar com ele.\n' +
+        '➔ Nem sempre você encontra: feiticeiros mais ocupados/poderosos são mais difíceis de achar.\n' +
+        '➔ A conversa dura até 10 trocas ou 20 min. Para encerrar, diga *tchau* (ou use *!rpg falar [npc] tchau*).';
 }
 
 // Registra uma mensagem do jogador na conversa e devolve a conversa.
@@ -172,12 +229,28 @@ async function executar(ctx, sub, args = []) {
 
     limparExpiradas();
     let c = garantirConversa(from, sender);
+
+    // Despedida: encerra a conversa, se existir.
+    if (ehDespedida(mensagem)) {
+        if (c) conversas.delete(chave(from, sender));
+        return responder(mensagemDespedida(npc));
+    }
+
     // Se trocou de NPC, ou a conversa já atingiu o teto, recomeça do zero.
-    if (c && (c.trocas >= MAX_TROC || c.npcId !== npc.id)) {
+    const precisaNova = !c || c.trocas >= MAX_TROC || c.npcId !== npc.id;
+    if (c && precisaNova) {
         conversas.delete(chave(from, sender));
         c = null;
     }
-    if (!c) c = novaConversa(from, sender, npc.id);
+
+    // Procurar o NPC: só quando está iniciando uma conversa nova.
+    if (!c) {
+        if (!tentarEncontrar(npc)) {
+            return responder(mensagemNaoEncontrou(npc));
+        }
+        c = novaConversa(from, sender, npc.id);
+    }
+
     registrarMensagem(c, mensagem);
 
     const fala = await gerarFala(npc, c, resumoJogador(ctx));
@@ -201,14 +274,23 @@ async function tratarResposta(sock, msg, db, salvarDB, from, sender, texto) {
             return true;
         }
 
-        // O texto da mensagem (não comando) entra na conversa como nova mensagem.
-        registrarMensagem(c, texto);
-
         const npc = NPCS.obterNpc(c.npcId);
         if (!npc) {
             conversas.delete(chave(from, sender));
             return false;
         }
+
+        // Despedida: o jogador encerra a conversa.
+        if (ehDespedida(texto)) {
+            conversas.delete(chave(from, sender));
+            try {
+                await sock.sendMessage(from, { text: mensagemDespedida(npc) }, { quoted: msg });
+            } catch (e) { /* ignore */ }
+            return true;
+        }
+
+        // O texto da mensagem (não comando) entra na conversa como nova mensagem.
+        registrarMensagem(c, texto);
 
         // Monta contexto do jogador (quando houver personagem no universo 2).
         let resumo = '';
