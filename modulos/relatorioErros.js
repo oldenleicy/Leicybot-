@@ -498,18 +498,33 @@ async function descarregar() {
     estado.descartadas = 0;
     try {
         const { nome, conteudo, legenda } = montarRelatorio(lote, descartadas);
-        await estado.sock.sendMessage(jid, {
-            document: Buffer.from(conteudo, 'utf-8'),
-            fileName: nome,
-            mimetype: 'text/plain',
-            caption: legenda
-        });
+        try {
+            await estado.sock.sendMessage(jid, {
+                document: Buffer.from(conteudo, 'utf-8'),
+                fileName: nome,
+                mimetype: 'text/plain',
+                caption: legenda
+            });
+        } catch (eDoc) {
+            // O envio como DOCUMENTO falhou (ex: bad-request do WhatsApp).
+            // Em vez de perder o relatório, tenta mandar o conteúdo como TEXTO
+            // — mensagens de texto são o caminho mais estável do WhatsApp.
+            erroOriginal('[RELATÓRIO DE ERROS] Falha ao enviar o TXT como documento; tentando como texto. Detalhe:', descreverErro(eDoc));
+            const limite = 3500;
+            const cabeca = conteudo.slice(0, limite);
+            const rodape = conteudo.length > limite
+                ? '\n\n[... relatório cortado aqui — o log completo continua no servidor ...]'
+                : '';
+            await estado.sock.sendMessage(jid, {
+                text: `🚨 *RELATÓRIO DE ERROS* (não consegui enviar em TXT: ${eDoc && eDoc.message ? eDoc.message : eDoc})\n\n${cabeca}${rodape}`
+            });
+        }
         estado.falhas = 0;
         estado.enviosRecentes.push(Date.now());
     } catch (e) {
         estado.falhas++;
         // Console ORIGINAL de propósito: não pode virar outro relatório (loop).
-        erroOriginal(`[RELATÓRIO DE ERROS] Não consegui enviar o TXT pro dono (falha ${estado.falhas}/${estado.config.maxFalhas}):`, e && e.message ? e.message : e);
+        erroOriginal(`[RELATÓRIO DE ERROS] Não consegui enviar o TXT pro dono (falha ${estado.falhas}/${estado.config.maxFalhas}):`, descreverErro(e));
         if (estado.falhas < estado.config.maxFalhas) {
             estado.fila.unshift(...lote);
             estado.descartadas += descartadas;
@@ -521,6 +536,18 @@ async function descarregar() {
         estado.enviando = false;
         agendar();
     }
+}
+
+// Resume um erro do Baileys/WhatsApp sem imprimir objetos enormes. Ajuda a
+// entender bad-request/status 400 sem precisar de debug completo do socket.
+function descreverErro(e) {
+    if (!e) return String(e);
+    const partes = [];
+    partes.push(e.message || String(e));
+    if (e.output && e.output.statusCode) partes.push(`status=${e.output.statusCode}`);
+    try { if (e.data !== undefined) partes.push(`data=${JSON.stringify(e.data)}`); } catch (_) { /* segue */ }
+    try { if (e.output && e.output.payload) partes.push(`payload=${JSON.stringify(e.output.payload)}`); } catch (_) { /* segue */ }
+    return partes.join(' | ');
 }
 
 // ─── API pública ────────────────────────────────────────────────────────────
