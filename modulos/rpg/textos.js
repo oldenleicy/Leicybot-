@@ -358,6 +358,13 @@ function textoAjuda(chave) {
         case 'duelorpg': case 'duelosrpg': return ajudaDuelo();
         case 'escola': case 'escolajujutsu': return ajudaEscola();
         case 'jujutsu': case 'jjk': case 'jujutsukaisen': case 'universo2': return ajudaJujutsu();
+        case 'mentor': case 'mentoria': return `🎓 *MENTORIA (JJK)*
+
+➔ \`!rpg mentor\` — ver mentor atual, convite pendente e cooldowns
+➔ \`!rpg mentor [npc]\` — pedir mentoria (ex: \`!rpg mentor nanami\`)
+➔ \`!rpg mentor aceitar\` / \`!rpg mentor recusar\`
+
+Mentores dão bônus de treino nos atributos da especialidade. Recrutamento pode chegar por convite quando você estiver ativo no RPG.`;
         default: return null;
     }
 }

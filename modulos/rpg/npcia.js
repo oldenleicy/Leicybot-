@@ -203,7 +203,9 @@ async function gerarFala(npc, c, resumoJog = '') {
 // ── Entrada: !rpg falar [npc] [mensagem] ───────────────────────
 
 function ajudaTexto() {
-    return '🏫 Conversa com um NPC do universo 2.\n\n' +
+    const lista = Object.values(NPCS.NPCS).map(n => `• *${n.id}* — ${n.nome}`).join('\n');
+    return '🏫 *NPCs (Universo 2 / Jujutsu)*\n\n' +
+        lista + '\n\n' +
         '➔ *!rpg falar gojo oi* — procura o NPC e tenta falar com ele.\n' +
         '➔ Nem sempre você encontra: feiticeiros mais ocupados/poderosos são mais difíceis de achar.\n' +
         '➔ A conversa dura até 10 trocas ou 20 min. Para encerrar, diga *tchau* (ou use *!rpg falar [npc] tchau*).';
