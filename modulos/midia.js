@@ -33,6 +33,67 @@ try {
     console.error('[MIDIA] youtube-dl-exec não carregou:', e.message);
 }
 
+function _criarYtdlpSistema() {
+    const { execFile: _execFile } = require('child_process');
+    const _bin = (() => {
+        try { execFileSync('yt-dlp', ['--version'], { stdio: 'ignore' }); return 'yt-dlp'; } catch (_) {}
+        try { execFileSync('python3', ['-m', 'yt_dlp', '--version'], { stdio: 'ignore' }); return 'python3 -m yt_dlp'; } catch (_) {}
+        return null;
+    })();
+    if (!_bin) return null;
+    return (url, opts = {}) => new Promise((resolve, reject) => {
+        const args = [];
+        const push = (...a) => args.push(...a);
+        if (opts.output) push('-o', opts.output);
+        if (opts.noCheckCertificates) push('--no-check-certificates');
+        if (opts.preferFreeFormats) push('--prefer-free-formats');
+        if (opts.ffmpegLocation) push('--ffmpeg-location', opts.ffmpegLocation);
+        if (opts.noPlaylist) push('--no-playlist');
+        if (opts.matchFilter) push('--match-filter', opts.matchFilter);
+        if (opts.jsRuntimes) push('--js-runtimes', opts.jsRuntimes);
+        if (opts.extractorArgs) push('--extractor-args', opts.extractorArgs);
+        if (opts.cookies) push('--cookies', opts.cookies);
+        if (opts.format) push('-f', opts.format);
+        if (opts.extractAudio) push('-x');
+        if (opts.audioFormat) push('--audio-format', opts.audioFormat);
+        if (opts.audioQuality !== undefined) push('--audio-quality', String(opts.audioQuality));
+        push(url);
+        const cmd = _bin === 'yt-dlp' ? 'yt-dlp' : 'python3';
+        const finalArgs = _bin === 'yt-dlp' ? args : ['-m', 'yt_dlp', ...args];
+        _execFile(cmd, finalArgs, { timeout: 120000, maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
+            if (err) { err.stderr = stderr; err.stdout = stdout; return reject(err); }
+            resolve({ stdout, stderr });
+        });
+    });
+}
+
+// Fallback: usa o binário yt-dlp do sistema quando o pacote npm não está disponível.
+if (!youtubedl) {
+    const sys = _criarYtdlpSistema();
+    if (sys) {
+        youtubedl = sys;
+        console.log('[MIDIA] usando fallback yt-dlp do sistema');
+    }
+} else {
+    // Se o pacote existir mas o binário interno falhar (ENOENT), tenta yt-dlp do sistema.
+    const _origYtdl = youtubedl;
+    const _sysYtdl = _criarYtdlpSistema();
+    if (_sysYtdl) {
+        youtubedl = async (url, opts = {}) => {
+            try {
+                return await _origYtdl(url, opts);
+            } catch (e) {
+                const msg = String((e && (e.stderr || e.message)) || e || '');
+                if (/ENOENT|not found|spawn|No such file/i.test(msg)) {
+                    console.warn('[MIDIA] youtube-dl-exec falhou, tentando yt-dlp do sistema...');
+                    return await _sysYtdl(url, opts);
+                }
+                throw e;
+            }
+        };
+    }
+}
+
 // Mesma lógica de import opcional: se o tesseract.js não carregar, só o
 // !ocr fica indisponível — o resto do bot segue normal.
 let TesseractJS = null;
@@ -922,15 +983,20 @@ module.exports = async (sock, msg, comando, args) => {
                 }
 
                 if (!arquivoGerado) {
-                    const bloqueioYoutube = /sign in|not a bot/i.test(errosTentativas.join(' | '));
+                    const todosErros = errosTentativas.join(' | ');
+                    const bloqueioYoutube = /sign in|not a bot/i.test(todosErros);
+                    const semBinario = /ENOENT|python3.*not found|No such file or directory|spawn .*yt-dlp/i.test(todosErros);
                     let textoFalha;
                     if (bloqueioYoutube && comando === 'play' && !ehLink) {
                         textoFalha = "❌ O YouTube bloqueou o download neste servidor e o SoundCloud não achou essa música. Tenta outro nome ou cola o link de uma faixa do SoundCloud.";
                     } else if (bloqueioYoutube) {
                         textoFalha = "❌ O YouTube bloqueou esse download por suspeitar de automação. Tenta de novo daqui a pouco — se continuar acontecendo sempre, me avisa.";
+                    } else if (semBinario) {
+                        textoFalha = "❌ O downloader (yt-dlp/python) não está disponível no servidor. Avise o dono para reinstalar as dependências (npm install) e confirmar python3/yt-dlp no deploy.";
                     } else {
-                        textoFalha = "❌ Falha ao baixar. Pode ser vídeo muito longo, restrito, ou o serviço está indisponível.";
+                        textoFalha = "❌ Falha ao baixar. Pode ser vídeo muito longo, restrito, ou o serviço está indisponível. Tenta outro nome/link.";
                     }
+                    console.error('[PLAY/VIDEO] Falha final. Erros:', todosErros.slice(-1200));
                     return sock.sendMessage(from, { text: textoFalha }, { quoted: msg });
                 }
 
