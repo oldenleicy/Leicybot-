@@ -15,6 +15,7 @@ const GROQ = require('../groqIA');
 const PRAZO_MS = 20 * 60 * 1000;
 const MAX_TROC = 10;
 const MAX_MENSAGENS_CONTEXTO = 6;
+const MAX_INPUT_CHARS = 400;
 
 // `${grupo}|${sender}` -> conversa ativa.
 const conversas = new Map();
@@ -25,6 +26,27 @@ function chave(from, sender) {
 
 function semAcento(texto) {
     return String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+function limitarTexto(texto, max = MAX_INPUT_CHARS) {
+    const t = String(texto || '').replace(/\s+/g, ' ').trim();
+    if (t.length <= max) return t;
+    return t.slice(0, max).trim();
+}
+
+function registrarContatoNpc(db, sender) {
+    try {
+        const u = db && db.usuarios && db.usuarios[sender];
+        if (!u) return;
+        const Jogador = require('./jogador');
+        const p = Jogador.obterPersonagem(u, '2');
+        if (!p) return;
+        const n = Jogador.garantirNpc(p);
+        const hoje = new Intl.DateTimeFormat('pt-PT', { timeZone: 'Africa/Maputo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+        if (n.dia_contagem !== hoje) { n.dia_contagem = hoje; n.contagem_dia = 0; }
+        n.contagem_dia += 1;
+        n.ultimo_contato_ts = Date.now();
+    } catch (e) { /* contato NPC nunca deve quebrar conversa */ }
 }
 
 // Zera conversas vencidas (mesmo padrão de cadastro/distribuir).
@@ -222,7 +244,7 @@ async function executar(ctx, sub, args = []) {
     if (!npc) {
         return responder('❌ NPC desconhecido. Use um dos: ' + Object.values(NPCS.NPCS).map(n => n.id).join(', '));
     }
-    const mensagem = (args || []).slice(1).join(' ').trim();
+    const mensagem = limitarTexto((args || []).slice(1).join(' '));
     if (!mensagem) {
         return responder('❌ Diga a mensagem: *!rpg falar gojo oi*');
     }
@@ -252,6 +274,7 @@ async function executar(ctx, sub, args = []) {
     }
 
     registrarMensagem(c, mensagem);
+    registrarContatoNpc(ctx.db, sender);
 
     const fala = await gerarFala(npc, c, resumoJogador(ctx));
     return responder(fala);
@@ -290,7 +313,8 @@ async function tratarResposta(sock, msg, db, salvarDB, from, sender, texto) {
         }
 
         // O texto da mensagem (não comando) entra na conversa como nova mensagem.
-        registrarMensagem(c, texto);
+        registrarMensagem(c, limitarTexto(texto));
+        registrarContatoNpc(db, sender);
 
         // Monta contexto do jogador (quando houver personagem no universo 2).
         let resumo = '';

@@ -42,6 +42,16 @@ function registrarAcao(ctx, evento = 'acao') {
     } catch (e) { /* presença nunca deve quebrar comando */ }
 }
 
+function emDueloAtivo(jid) {
+    try {
+        const Duelos = require('./duelos');
+        if (Duelos && typeof Duelos.sessaoDoJogador === 'function') {
+            return !!Duelos.sessaoDoJogador(jid);
+        }
+    } catch (e) { /* ignore */ }
+    return false;
+}
+
 function jogadorAtivo(p) {
     const n = p && p.npc;
     return !!(n && n.ultimo_acao_ts && (agora() - n.ultimo_acao_ts) <= ATIVO_MS);
@@ -238,10 +248,12 @@ async function tentarGatilho(ctx, evento = 'acao') {
     try {
         const p = ctx && ctx.personagem;
         const from = ctx && ctx.from;
+        const sender = ctx && ctx.sender;
         if (!p || !from) return null;
+        if (typeof from === 'string' && !from.endsWith('@g.us')) return null;
         if (Number(ctx.universoId) !== 2) return null;
         // nunca no meio de duelo
-        if (p.duelo_ativo) return null;
+        if (sender && emDueloAtivo(sender)) return null;
         if (!jogadorAtivo(p)) return null;
         if (!podeFalarEspontaneo(p)) return null;
 
