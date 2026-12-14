@@ -139,9 +139,44 @@ module.exports = {
     ],
 
     itens: {
-        refeicao_de_campo: { nome: 'Refeição de Campo', emoji: '🍱', preco: 25, efeito: { energia: { vit: 35 } }, desc: 'Recupera até 35 de Vitalidade.' },
-        talismao_calibrado: { nome: 'Talismã Calibrado', emoji: '🪬', preco: 30, efeito: { energia: { esp: 35 } }, desc: 'Recupera até 35 de Energia Amaldiçoada.' },
-        agua_de_recuperacao: { nome: 'Água de Recuperação', emoji: '🧴', preco: 25, efeito: { energia: { san: 35 } }, desc: 'Recupera até 35 de Foco.' },
-        selo_de_respiracao: { nome: 'Selo de Respiração', emoji: '📿', preco: 55, efeito: { instabilidade: -20 }, desc: 'Reduz 20 pontos de instabilidade.' }
+        // ── Consumíveis ──
+        refeicao_de_campo:   { nome: 'Refeição de Campo',      emoji: '🍱', preco: 25,  efeito: { energia: { vit: 35 } }, desc: 'Recupera 35 de Vitalidade.' },
+        talismao_calibrado:  { nome: 'Talismã Calibrado',      emoji: '🪬', preco: 30,  efeito: { energia: { esp: 35 } }, desc: 'Recupera 35 de Energia Amaldiçoada.' },
+        agua_de_recuperacao: { nome: 'Água de Recuperação',    emoji: '🧴', preco: 25,  efeito: { energia: { san: 35 } }, desc: 'Recupera 35 de Foco.' },
+        selo_de_respiracao:  { nome: 'Selo de Respiração',     emoji: '📿', preco: 55,  efeito: { instabilidade: -20 },   desc: 'Reduz 20 pontos de instabilidade.' },
+        bandagem_jjk:        { nome: 'Bandagem de Campo',      emoji: '🩹', preco: 20,  efeito: { energia: { vit: 20 } }, desc: 'Curativo rápido. Recupera 20 de Vitalidade.' },
+        remedio_amargo:      { nome: 'Remédio Amargo (Shoko)', emoji: '💊', preco: 80,  efeito: { energia: { vit: 60 } }, desc: 'Remédio de recuperação. Recupera 60 de Vitalidade.' },
+        cha_foco:            { nome: 'Chá de Foco',            emoji: '🍵', preco: 35,  efeito: { energia: { san: 45 } }, desc: 'Acalma e foca a mente. Recupera 45 de Foco.' },
+        amuleto_barreira:    { nome: 'Amuleto de Barreira',    emoji: '🧿', preco: 70,  efeito: { energia: { esp: 30, san: 15 } }, desc: 'Amuleto protetor. +30 Energia Amaldiçoada, +15 Foco.' },
+
+        // ── Armas / Ferramentas Amaldiçoadas (estilo Jujutsu Kaisen) ──
+        faca_amaldicoada:    { nome: 'Faca Amaldiçoada',       emoji: '🔪', preco: 90,  tipo: 'arma', desc: 'Lâmina imbuída com energia amaldiçoada. Básica e confiável.' },
+        katana_amaldicoada:  { nome: 'Katana Amaldiçoada',     emoji: '⚔️', preco: 220, tipo: 'arma', desc: 'Katana forjada para canalizar energia amaldiçoada.' },
+        espada_curta_jjk:    { nome: 'Espada Curta Amaldiçoada', emoji: '🗡️', preco: 160, tipo: 'arma', desc: 'Lâmina curta, rápida para exorcismos em espaço fechado.' },
+        naginata_amaldicoada:{ nome: 'Naginata Amaldiçoada',   emoji: '🪓', preco: 260, tipo: 'arma', desc: 'Arma de haste com grande alcance, estilo tradicional.' },
+        tonfas_amaldicoadas: { nome: 'Tonfas Amaldiçoadas',    emoji: '🥢', preco: 200, tipo: 'arma', desc: 'Tonfas reforçadas, boas para defesa e impacto rápido.' },
+        martelo_amaldicoado: { nome: 'Martelo Amaldiçoado',    emoji: '🔨', preco: 240, tipo: 'arma', desc: 'Golpes pesados que quebram guardas de maldições.' },
+        machado_amaldicoado: { nome: 'Machado Amaldiçoado',    emoji: '🪓', preco: 280, tipo: 'arma', desc: 'Machado pesado, destrutivo em combate direto.' },
+        lanza_amaldicoada:   { nome: 'Lança Amaldiçoada',      emoji: '🔱', preco: 230, tipo: 'arma', desc: 'Lança de perfuração com bom alcance.' },
+        soqueiras_amaldicoadas:{ nome: 'Soqueiras Amaldiçoadas', emoji: '🥊', preco: 150, tipo: 'arma', desc: 'Soqueiras que amplificam golpes corpo a corpo.' },
+        correntes_amaldicoadas:{ nome: 'Correntes Amaldiçoadas', emoji: '⛓️', preco: 210, tipo: 'arma', desc: 'Correntes para prender e rasgar maldições a média distância.' },
+        foice_amaldicoada:   { nome: 'Foice Amaldiçoada',      emoji: '🪚', preco: 250, tipo: 'arma', desc: 'Foice curva, perigosa em arcos amplos.' },
+        adagas_duplas:       { nome: 'Adagas Duplas',          emoji: '🗡️', preco: 190, tipo: 'arma', desc: 'Par de adagas para combate ágil e ofensivo.' },
+        bastao_espiritual:   { nome: 'Bastão Amaldiçoado',     emoji: '🪵', preco: 140, tipo: 'arma', desc: 'Bastão resistente usado em treino e combate.' },
+        pistola_pregos:      { nome: 'Pistola de Pregos Amaldiçoados', emoji: '📌', preco: 270, tipo: 'arma', desc: 'Dispara pregos imbuídos com energia amaldiçoada (estilo exorcista).' },
+        arco_amaldicoado:    { nome: 'Arco Amaldiçoado',       emoji: '🏹', preco: 260, tipo: 'arma', desc: 'Arco para ataques à distância com flechas amaldiçoadas.' },
+        espada_invertida:    { nome: 'Lança Celestial Invertida (Réplica)', emoji: '🗡️', preco: 900, tipo: 'arma', desc: 'Réplica de arma especial que anula técnicas ao contato (item raro de loja).' },
+        slaughter_demon:     { nome: 'Adaga Slaughter Demon (Réplica)', emoji: '🔪', preco: 750, tipo: 'arma', desc: 'Réplica inspirada na lâmina usada por Maki. Leve e afiada.' },
+        playful_cloud:       { nome: 'Playful Cloud (Réplica)', emoji: '☁️', preco: 980, tipo: 'arma', desc: 'Réplica do bastão de três seções. Pura força física, sem técnica.' },
+        dragon_bone:         { nome: 'Dragon-Bone (Réplica)',  emoji: '🦴', preco: 850, tipo: 'arma', desc: 'Réplica inspirada na espada de Maki que acumula energia/momento.' },
+        split_soul_katana:   { nome: 'Katana da Alma (Réplica)', emoji: '⚔️', preco: 1200, tipo: 'arma', desc: 'Réplica rara de lâmina que atinge diretamente a alma (lore JJK).' },
+        kusakabe_katana:     { nome: 'Katana do Espadachim',   emoji: '🗡️', preco: 320, tipo: 'arma', desc: 'Katana bem balanceada, no estilo dos espadachins de Tokyo.' },
+        nanami_faca:         { nome: 'Faca de Ponto Cego (Réplica)', emoji: '🔪', preco: 680, tipo: 'arma', desc: 'Faca curta inspirada na arma de Nanami, focada em pontos fracos.' },
+        espada_miwa:         { nome: 'Katana de Lâmina Simples', emoji: '⚔️', preco: 260, tipo: 'arma', desc: 'Katana usada em técnicas de saque rápido (estilo Miwa).' },
+        tubo_metalico:       { nome: 'Tubo Metálico Reforçado', emoji: '🧱', preco: 70,  tipo: 'arma', desc: 'Improvisado, mas melhor do que ir desarmado.' },
+
+        // ── Equipamentos ──
+        uniforme_jujutsu:    { nome: 'Uniforme Jujutsu',       emoji: '🥋', preco: 180, tipo: 'equipamento', desc: 'Uniforme resistente da escola, bom para missões.' },
+        oculos_maki:         { nome: 'Óculos de Rastreamento', emoji: '🕶️', preco: 300, tipo: 'equipamento', desc: 'Óculos para ver resquícios de energia amaldiçoada (estilo Maki).' }
     }
 };

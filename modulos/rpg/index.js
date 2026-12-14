@@ -129,7 +129,7 @@ function textoMenu() {
     t += '📜 *!universo info [n]* ➔ Apresentação de um universo.\n';
     t += '🛡️ *!universo [n] on/off* ➔ (Adm) Liga ou desliga um universo no grupo.\n';
     t += '🧭 *!rpg universo [n]* ➔ Escolher em qual universo jogar (quando há vários ligados).\n';
-    t += '🎬 *!acao [texto]* ➔ Ação livre na missão imersiva (Universo 1).\n';
+    t += '🎬 *!acao [texto]* ➔ Ação livre na missão imersiva (Universo 1 e 2).\n';
     t += '📖 *!ajuda rpg* · *!ajuda universo* · *!ajuda duelorpg* ➔ Guias completos.\n';
 
     const jaMostrados = new Set();
@@ -316,12 +316,14 @@ async function cmdAcaoLivre(ctx) {
     if (!isGroup) return responder('❌ O RPG acontece dentro dos grupos! 🌊');
     const texto = (args || []).join(' ').trim();
     if (!texto) {
-        return responder('🎬 *!acao* — ação livre na missão (Universo 1)\n\nUse durante uma missão imersiva para descrever o que você faz.\nExemplos:\n➔ *!acao observo o beco e procuro uma saída*\n➔ *!acao converso com o guarda e tento enganar ele*\n➔ *!acao dou um soco e corro*\n\nVocê também pode usar *!rpg missao escolher [n]* para escolher uma opção.');
+        return responder('🎬 *!acao* — ação livre na missão imersiva\n\nUse durante uma missão imersiva para descrever o que você faz.\nExemplos:\n➔ *!acao observo o local e procuro pistas*\n➔ *!acao converso com o NPC e tento convencer*\n➔ *!acao avanço e exorcizo a maldição com cuidado*\n➔ *!acao dou um soco e corro*\n\nVocê também pode usar *!rpg missao escolher [n]* para escolher uma opção.');
     }
 
-    // resolve universo (prefere universo 1 / atual)
-    const ligado1 = Universos.universoLigado(db, from, 1);
-    const res = resolverUniversoContexto(db, from, u, ligado1 ? 1 : null);
+    // resolve universo (prefere universo atual; se tiver missão ativa em 1/2, usa ele)
+    const rpg = Jogador.garantirRpg(u);
+    const atual = Universos.normalizarId(rpg.universo_atual);
+    const pref = (atual && (atual === 1 || atual === 2)) ? atual : (Universos.universoLigado(db, from, 1) ? 1 : null);
+    const res = resolverUniversoContexto(db, from, u, pref);
     if (res.erro) return responder(res.erro);
     ctx.universoId = res.id;
     ctx.universo = Universos.obterUniverso(res.id);
@@ -334,14 +336,27 @@ async function cmdAcaoLivre(ctx) {
     // precisa estar em missão imersiva
     const p = ctx.personagem;
     if (!p.missao_ativa || p.missao_ativa.modo !== 'cenas') {
+        // tenta achar universo com missão ativa
+        for (const uid of [1,2,3]) {
+            const p2 = Jogador.obterPersonagem(u, uid);
+            if (p2 && p2.missao_ativa && p2.missao_ativa.modo === 'cenas') {
+                ctx.universoId = uid; ctx.universo = Universos.obterUniverso(uid); ctx.personagem = p2;
+                return cmdAcaoLivreContinue(ctx, texto);
+            }
+        }
         if (p.missao_ativa) {
             return responder('📜 Sua missão atual ainda é no formato antigo. Use *!rpg missao escolher [n]*.');
         }
         return responder('📜 Você não está em uma missão imersiva agora. Aceite uma com *!rpg missoes* e *!rpg missao aceitar [n]*.');
     }
-    if (Number(ctx.universoId) !== 1) {
-        return responder('🎬 A ação livre por texto (!acao) está disponível por enquanto no Universo 1 (Lord of the Mysteries).');
+    if (Number(ctx.universoId) !== 1 && Number(ctx.universoId) !== 2) {
+        return responder('🎬 A ação livre por texto (!acao) está disponível por enquanto nos Universos 1 e 2.');
     }
+    return cmdAcaoLivreContinue(ctx, texto);
+}
+
+async function cmdAcaoLivreContinue(ctx, texto) {
+    const p = ctx.personagem;
 
     const missoesMod = carregarOpcional('missoes');
     if (!missoesMod || typeof missoesMod.acaoLivre !== 'function') {

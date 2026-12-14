@@ -47,10 +47,14 @@ function separarQuantidade(args) {
     return { nome: copia.join(' '), qtd: Math.max(1, qtd) };
 }
 
-function consumiveisDoJogador(p, dados) {
+function itensDoJogador(p, dados) {
     return Object.keys(dados.mundo.itens)
         .filter(id => (p.inventario[id] || 0) > 0)
         .map(id => ({ id, ...dados.mundo.itens[id], qtd: p.inventario[id] }));
+}
+
+function consumiveisDoJogador(p, dados) {
+    return itensDoJogador(p, dados).filter(i => i.tipo !== 'arma' && i.tipo !== 'equipamento');
 }
 
 function lojaDoUniverso(dados) {
@@ -73,11 +77,19 @@ async function cmdInventario(ctx, dados) {
     if (!ingredientes.length) t += `_nenhum ainda — explore (*!rpg explorar*) ou faça missões_\n`;
     ingredientes.forEach(i => { t += `${i.tipo === 'principal' ? '🌟' : '▫️'} ${i.nome} ×${i.qtd} _(tier ${i.tier})_\n`; });
 
-    const consumiveis = consumiveisDoJogador(p, dados);
+    const todosItens = itensDoJogador(p, dados);
+    const armas = todosItens.filter(i => i.tipo === 'arma' || i.tipo === 'equipamento');
+    const consumiveis = todosItens.filter(i => i.tipo !== 'arma' && i.tipo !== 'equipamento');
+
     t += '\n🧪 *Consumíveis*\n';
     if (!consumiveis.length) t += '_nenhum — veja a loja em *!rpg loja*_\n';
     consumiveis.forEach((c, i) => { t += `*${i + 1}.* ${c.emoji} ${c.nome} ×${c.qtd} — ${c.desc}\n`; });
-    if (consumiveis.length) t += '\nPara usar: *!rpg usar [número ou nome]*';
+    if (consumiveis.length) t += '\nPara usar: *!rpg usar [número ou nome]*\n';
+
+    if (armas.length) {
+        t += '\n⚔️ *Armas / Equipamentos*\n';
+        armas.forEach((a) => { t += `${a.emoji} ${a.nome} ×${a.qtd} — ${a.desc}\n`; });
+    }
     return responder(t.trim());
 }
 
@@ -140,7 +152,8 @@ async function cmdLoja(ctx, dados) {
     const { personagem: p, universo, responder } = ctx;
     let t = `🏪 *LOJA*\nSeu saldo: ${universo.moeda.emoji} *${p.moeda || 0} ${universo.moeda.nome}*\n`;
     lojaDoUniverso(dados).forEach((i, n) => {
-        t += `\n*${n + 1}.* ${i.emoji} *${i.nome}* — ${universo.moeda.emoji} ${i.preco}\n   ${i.desc}\n`;
+        const tag = i.tipo === 'arma' ? '⚔️ ' : (i.tipo === 'equipamento' ? '🛡️ ' : '');
+        t += `\n*${n + 1}.* ${i.emoji} ${tag}*${i.nome}* — ${universo.moeda.emoji} ${i.preco}\n   ${i.desc}\n`;
     });
     t += '\nPara comprar: *!rpg comprar [número ou nome] [quantidade]*';
     return responder(t);
