@@ -310,13 +310,54 @@ function ajudaEscola() {
 ⛓️ *Restrição Celestial:* atributos travados pela restrição não recebem treino da aula.`;
 }
 
-// Devolve o guia pedido ('rpg' | 'universo' | 'duelorpg' | 'escola') ou null se não for do RPG.
+function ajudaJujutsu() {
+    return `🌀 *JUJUTSU KAISEN (Universo 2)* — guia rápido
+
+*Começo*
+➔ ` + "`!universo ligar 2`" + ` (ADM do grupo) — liga o universo no grupo
+➔ ` + "`!rpg cadastrar 2`" + ` — cria sua ficha (questionário → clã → 20 pontos livres)
+➔ ` + "`!rpg perfil`" + ` — sua ficha (atributos, clã, grau, pilares, mentor)
+
+*Atributos e evolução*
+➔ ` + "`!rpg treinar [atributo]`" + ` — ganha dedicação/maestria (respeita teto do grau/clã)
+➔ ` + "`!rpg atributos`" + ` — ver os 13 atributos e limites
+➔ ` + "`!rpg cla [nome]`" + ` — ver clãs, técnica herdada e afinidades
+➔ ` + "`!rpg avancar`" + ` — subir de grau (exige requisitos do grau atual)
+
+*Missões e mundo*
+➔ ` + "`!rpg missao`" + ` / ` + "`!rpg explorar`" + ` — exorcismos e exploração no mundo JJK
+➔ ` + "`!rpg exame`" + ` — exame de promoção quando elegível
+
+*Escola*
+➔ ` + "`!escola`" + ` — turnos 13h/19h (Maputo), presença, defasagem e reposição
+➔ ` + "`!ajuda escola`" + ` — detalhes da escola
+
+*Combate e votos*
+➔ ` + "`!rpg desafiar @alvo`" + ` — duelo (sistema do universo 2)
+➔ ` + "`!rpg voto`" + ` — Votos Vinculantes (bônus com contrapartida)
+
+*Restrições Celestiais*
+➔ ` + "`!rpg restricao`" + ` — ver/reivindicar Selo Físico ou Selo Espiritual (permanente)
+
+*NPCs e mentoria*
+➔ ` + "`!rpg falar [npc] [mensagem]`" + ` — procura e conversa com um NPC (pode não encontrar; despedida encerra)
+➔ ` + "`!rpg mentor [npc]`" + ` — pedir mentoria; ` + "`!rpg mentor aceitar/recusar`" + ` para convites
+
+*Outros*
+➔ ` + "`!rpg rank [poder|duelos|missoes|dedicacao|descobertas] [global]`" + `
+➔ ` + "`!rpg inv`" + ` / ` + "`!rpg loja`" + ` / ` + "`!rpg diario`" + `
+
+⚠️ NPCs respondem por IA (Groq) quando a chave GROQ_API_KEY está configurada; sem ela, usam falas de reserva.`;
+}
+
+// Devolve o guia pedido ('rpg' | 'universo' | 'duelorpg' | 'escola' | 'jujutsu') ou null se não for do RPG.
 function textoAjuda(chave) {
     switch (semAcentoSimples(chave)) {
         case 'rpg': case 'menurpg': return ajudaRpg();
         case 'universo': case 'universos': return ajudaUniverso();
         case 'duelorpg': case 'duelosrpg': return ajudaDuelo();
         case 'escola': case 'escolajujutsu': return ajudaEscola();
+        case 'jujutsu': case 'jjk': case 'jujutsukaisen': case 'universo2': return ajudaJujutsu();
         default: return null;
     }
 }
