@@ -308,6 +308,54 @@ async function cmdRpg(ctx) {
     return modulo.executar(ctx, sub, args.slice(1));
 }
 
+// ── !acao (top-level) — ação livre em missão imersiva (Universo 1) ──
+
+async function cmdAcaoLivre(ctx) {
+    const { args, db, from, isGroup, u, responder } = ctx;
+    if (!isGroup) return responder('❌ O RPG acontece dentro dos grupos! 🌊');
+    const texto = (args || []).join(' ').trim();
+    if (!texto) {
+        return responder('🎬 *!acao* — ação livre na missão (Universo 1)\n\nUse durante uma missão imersiva para descrever o que você faz.\nExemplos:\n➔ *!acao observo o beco e procuro uma saída*\n➔ *!acao converso com o guarda e tento enganar ele*\n➔ *!acao dou um soco e corro*\n\nVocê também pode usar *!rpg missao escolher [n]* para escolher uma opção.');
+    }
+
+    // resolve universo (prefere universo 1 / atual)
+    const ligado1 = Universos.universoLigado(db, from, 1);
+    const res = resolverUniversoContexto(db, from, u, ligado1 ? 1 : null);
+    if (res.erro) return responder(res.erro);
+    ctx.universoId = res.id;
+    ctx.universo = Universos.obterUniverso(res.id);
+    ctx.personagem = Jogador.obterPersonagem(u, res.id);
+    if (!ctx.personagem) {
+        return responder(`🎭 Você ainda não tem personagem em ${ctx.universo.emoji} *${ctx.universo.nome}*.\n\nUse *!rpg cadastrar* para começar!`);
+    }
+    Jogador.regenerarEnergias(ctx.personagem);
+
+    // precisa estar em missão imersiva
+    const p = ctx.personagem;
+    if (!p.missao_ativa || p.missao_ativa.modo !== 'cenas') {
+        if (p.missao_ativa) {
+            return responder('📜 Sua missão atual ainda é no formato antigo. Use *!rpg missao escolher [n]*.');
+        }
+        return responder('📜 Você não está em uma missão imersiva agora. Aceite uma com *!rpg missoes* e *!rpg missao aceitar [n]*.');
+    }
+    if (Number(ctx.universoId) !== 1) {
+        return responder('🎬 A ação livre por texto (!acao) está disponível por enquanto no Universo 1 (Lord of the Mysteries).');
+    }
+
+    const missoesMod = carregarOpcional('missoes');
+    if (!missoesMod || typeof missoesMod.acaoLivre !== 'function') {
+        // fallback: se for número, tenta escolher
+        const n = parseInt(texto, 10);
+        if (n) {
+            ctx.args = ['missao', 'escolher', String(n)];
+            return cmdRpg(ctx);
+        }
+        return responder('🚧 Ação livre ainda não está pronta neste momento. Use *!rpg missao escolher [n]*.');
+    }
+
+    return missoesMod.acaoLivre(ctx, texto);
+}
+
 // ── !escola (comando de topo, universo 2) ───────────────────────
 
 async function cmdEscola(ctx) {
@@ -363,6 +411,7 @@ const rpgModulo = async (sock, msg, comando, args, db, salvarDB, possuiPermissao
             case 'universo': resultado = await cmdUniverso(ctx, possuiPermissaoComando); break;
             case 'rpg': resultado = await cmdRpg(ctx); break;
             case 'escola': resultado = await cmdEscola(ctx); break;
+            case 'acao': resultado = await cmdAcaoLivre(ctx); break;
         }
 
         // Presença/gatilhos NPC (7I): registra ação e tenta fala espontânea.
