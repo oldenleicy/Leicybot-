@@ -386,7 +386,16 @@ async function cmdTreinar(ctx, args, regras) {
     const rend = rendDia * rendInst * rendEscola;
     const ded = atualizarDia(p, agora);
     const mult = multiplicadorStreak(ded.streak);
-    const ganhoDed = registrarDedicacao(p, CONFIG.treino.ded_base * mult, agora);
+    // Bônus de mentor (7I/PR2): +15% de dedicação/XP em atributo da especialidade.
+    let bonusMentor = null;
+    try {
+        const Mentor = require('./mentor');
+        if (Mentor && typeof Mentor.bonusTreinoMentor === 'function') {
+            bonusMentor = ehAtuacao ? null : Mentor.bonusTreinoMentor(p, foco);
+        }
+    } catch (e) { bonusMentor = null; }
+    const multMentor = bonusMentor ? (1 + (Number(bonusMentor.bonus) || 0)) : 1;
+    const ganhoDed = registrarDedicacao(p, CONFIG.treino.ded_base * mult * multMentor, agora);
     p.treino.proximo = agora + CONFIG.treino.cooldown_min * 60 * 1000;
 
     let corpo;
@@ -402,7 +411,7 @@ async function cmdTreinar(ctx, args, regras) {
             if (p.maestria >= 100) corpo += '\n✨ *Digestão completa!* Agora é só reunir os ingredientes: *!rpg avancar*.';
         }
     } else {
-        const xpGanho = Math.round(CONFIG.treino.xp * rend);
+        const xpGanho = Math.round(CONFIG.treino.xp * rend * multMentor);
         p.treino.xp[foco] = (p.treino.xp[foco] || 0) + xpGanho;
         const subidas = [];
         const tetoFoco = tetoDoFoco(p, foco);
@@ -417,6 +426,9 @@ async function cmdTreinar(ctx, args, regras) {
             corpo += `⬆️ *${at.nome} subiu para ${p.atributos[foco]}!*`;
         } else {
             corpo += `➔ ${at.nome}: ${p.treino.xp[foco]}/${custoDoFoco(p, p.atributos[foco])} XP (+${xpGanho})`;
+        }
+        if (bonusMentor) {
+            corpo += `\n🎓 *Bônus de mentor (${bonusMentor.nome}):* +${Math.round((Number(bonusMentor.bonus) || 0) * 100)}%`;
         }
     }
 
