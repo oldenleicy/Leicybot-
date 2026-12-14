@@ -120,6 +120,7 @@ function textoLista(p, lista, universoId, universo) {
     });
     t += `\n📖 História concluída: ${m.historia.length} capítulo(s)`;
     t += '\n\nPara aceitar: *!rpg missao aceitar [número]*';
+    if (Number(universoId) === 1) t += '\n🎬 No Universo 1 as missões são imersivas: use *!acao [o que você faz]* durante a missão.';
     return t;
 }
 
@@ -289,6 +290,11 @@ async function cmdEscolher(ctx, args, dados) {
         const n = parseInt(args[0], 10);
         const escolha = n ? cena.opcoes[n - 1] : null;
         if (!escolha) {
+            const textoLivre = (args || []).join(' ').trim();
+            if (textoLivre && !/^\d+$/.test(textoLivre)) {
+                // delega para ação livre (IA/heurística)
+                return acaoLivre(ctx, textoLivre);
+            }
             return responder(`❓ Escolha uma opção de 1 a ${cena.opcoes.length}.\n\n${MissaoCenas.renderizarCena(x, p.missao_ativa, p, dados)}`);
         }
         if (escolha.bloqueio) {
