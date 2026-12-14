@@ -1,5 +1,5 @@
 // modulos/rpg/missao_cenas.js
-// Missões imersivas por cenas (Universo 1 / LotM) - Fase 2.
+// Missões imersivas por cenas (Universo 1 LotM / Universo 2 JJK).
 // O código decide estado/recompensa; a IA entra na Fase 3 para interpretar ação livre.
 
 const Jogador = require('./jogador');
@@ -54,15 +54,24 @@ function melhorOpcaoPorAtributo(missao, p) {
     return melhor;
 }
 
-function gerarCenas(missao, p, dados) {
+function gerarCenas(missao, p, dados, universoId = null) {
     const papel = papelAtual(p, dados);
     const caminho = nomeCaminho(p, dados);
     const categoria = semAcento(missao.categoria || 'trabalho');
+    const jjk = Number(universoId || p.universo) === 2;
+    const nomeLocal = jjk ? 'o local' : 'o ambiente';
+
     // Cena 1: chegada
     const cena1 = {
         id: 'chegada',
-        texto: `📍 *Cena 1 — Chegada*\n\n${missao.cena}\n\nVocê observa o ambiente por um instante. O que você faz?`,
-        opcoes: [
+        texto: jjk
+            ? `📍 *Cena 1 — Chegada*\n\n${missao.cena}\n\nVocê sente o resíduo de energia amaldiçoada no ar. O que você faz primeiro?`
+            : `📍 *Cena 1 — Chegada*\n\n${missao.cena}\n\nVocê observa ${nomeLocal} por um instante. O que você faz?`,
+        opcoes: jjk ? [
+            { id: 'observar', texto: 'Ler o resíduo amaldiçoado e observar o terreno antes de agir', efeito: { cautela: 1, pista: 1 } },
+            { id: 'avancar', texto: 'Entrar de frente e pressionar a maldição', efeito: { pressa: 1, risco: 1 } },
+            { id: 'discreto', texto: 'Avançar em silêncio, mascarando sua presença', efeito: { cautela: 1, furtivo: 1 } }
+        ] : [
             { id: 'observar', texto: 'Observar o entorno e procurar pistas antes de agir', efeito: { cautela: 1, pista: 1 } },
             { id: 'avancar', texto: 'Avançar direto para o objetivo', efeito: { pressa: 1 } },
             { id: 'discreto', texto: 'Se aproximar com discrição, evitando chamar atenção', efeito: { cautela: 1, furtivo: 1 } }
@@ -72,7 +81,21 @@ function gerarCenas(missao, p, dados) {
     // Cena 2: complicação contextual
     let texto2 = '👁️ *Cena 2 — Complicação*\n\n';
     let opcoes2 = [];
-    if (categoria.includes('combate') || categoria.includes('cac') || categoria.includes('monstro')) {
+    if (jjk && (categoria.includes('exorc') || missao.exorcismo || categoria.includes('combate'))) {
+        texto2 += 'A maldição reage à sua presença. O ambiente distorce e surge uma abertura perigosa. Como você reage?';
+        opcoes2 = [
+            { id: 'preparar', texto: 'Canalizar energia amaldiçoada e atacar no momento certo', efeito: { preparo: 1, risco: 1 } },
+            { id: 'isca', texto: 'Usar o terreno/barreira para criar uma abertura segura', efeito: { cautela: 1, pista: 1 } },
+            { id: 'recuar', texto: 'Recuar, reposicionar e procurar o ponto fraco da maldição', efeito: { cautela: 1, atraso: 1 } }
+        ];
+    } else if (jjk && (categoria.includes('investig') || categoria.includes('social') || categoria.includes('inform'))) {
+        texto2 += 'Você encontra um civil assustado/assistente no local. Ele viu algo sobre a maldição, mas está nervoso. O que você faz?';
+        opcoes2 = [
+            { id: 'conversar', texto: 'Acalmar e perguntar com cuidado o que ele viu', efeito: { social: 1, pista: 1 } },
+            { id: 'blefar', texto: 'Mentir/pressionar para arrancar informação rápido', efeito: { blefe: 1, risco: 1 } },
+            { id: 'observar2', texto: 'Observar o comportamento e os rastros sem se expor', efeito: { cautela: 1, pista: 1 } }
+        ];
+    } else if (categoria.includes('combate') || categoria.includes('cac') || categoria.includes('monstro')) {
         texto2 += 'Você percebe sinais de perigo real adiante. Algo se move — não parece amigável. Como você reage?';
         opcoes2 = [
             { id: 'preparar', texto: 'Preparar-se e atacar no momento certo', efeito: { preparo: 1, risco: 1 } },
@@ -87,9 +110,11 @@ function gerarCenas(missao, p, dados) {
             { id: 'observar2', texto: 'Ficar quieto e observar o comportamento deles', efeito: { cautela: 1, pista: 1 } }
         ];
     } else {
-        texto2 += 'A situação complica: há um obstáculo inesperado entre você e o objetivo. O que você faz?';
+        texto2 += jjk
+            ? 'A situação complica: o resíduo amaldiçoado muda e cria um obstáculo inesperado. O que você faz?'
+            : 'A situação complica: há um obstáculo inesperado entre você e o objetivo. O que você faz?';
         opcoes2 = [
-            { id: 'forcar', texto: 'Forçar passagem com esforço', efeito: { risco: 1, pressa: 1 } },
+            { id: 'forcar', texto: jjk ? 'Forçar passagem com energia amaldiçoada' : 'Forçar passagem com esforço', efeito: { risco: 1, pressa: 1 } },
             { id: 'contornar', texto: 'Contornar o obstáculo com calma', efeito: { cautela: 1 } },
             { id: 'improvisar', texto: 'Improvisar usando o que tem ao redor', efeito: { pista: 1, preparo: 1 } }
         ];
@@ -97,7 +122,9 @@ function gerarCenas(missao, p, dados) {
     const cena2 = { id: 'complicacao', texto: texto2, opcoes: opcoes2 };
 
     // Cena 3: resolução (mapeia para opções reais da missão)
-    let texto3 = '🎯 *Cena 3 — Decisão final*\n\nChegou a hora de concluir a missão. Como você resolve isso?';
+    let texto3 = jjk
+        ? '🎯 *Cena 3 — Decisão final*\n\nÉ hora de concluir a missão. Como você exorciza/resolve a situação?'
+        : '🎯 *Cena 3 — Decisão final*\n\nChegou a hora de concluir a missão. Como você resolve isso?';
     if (papel) texto3 += `\n\n🎭 _Seu papel (${caminho || 'seu caminho'}): ${papel}_`;
     texto3 += '\n\n_Escolha sua abordagem final:_';
     const cena3 = {
@@ -146,12 +173,12 @@ function iniciar(missao, p, dados) {
     };
 }
 
-function obterCenas(missao, p, dados) {
-    return gerarCenas(missao, p, dados);
+function obterCenas(missao, p, dados, universoId = null) {
+    return gerarCenas(missao, p, dados, universoId || (p && p.universo));
 }
 
-function renderizarCena(missao, estado, p, dados) {
-    const cenas = obterCenas(missao, p, dados);
+function renderizarCena(missao, estado, p, dados, universoId = null) {
+    const cenas = obterCenas(missao, p, dados, universoId);
     const cena = cenas[Math.max(0, Math.min(estado.cena || 0, cenas.length - 1))];
     let t = `📜 *${missao.titulo}* (missão imersiva)\n\n${cena.texto}\n`;
     cena.opcoes.forEach((op, i) => {
@@ -159,7 +186,7 @@ function renderizarCena(missao, estado, p, dados) {
         t += `\n*${i + 1}.* ${op.texto}${bloqueado ? `\n   🔒 ${bloqueado}` : ''}`;
     });
     t += `\n\n➔ Responda com *!rpg missao escolher [n]*`;
-    t += `\n➔ (Fase 3) Ação livre: *!acao [o que você faz]*`;
+    t += `\n➔ Ação livre: *!acao [o que você faz]*`;
     t += `\n➔ Desistir: *!rpg missao abandonar*`;
     return t;
 }

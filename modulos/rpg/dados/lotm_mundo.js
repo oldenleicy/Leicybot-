@@ -176,9 +176,36 @@ module.exports = {
     ],
 
     itens: {
+        // ── Consumíveis ──
         tonico_vitalidade:   { nome: 'Tônico Revigorante',     emoji: '🧪', preco: 30,  efeito: { energia: { vit: 40 } },  desc: 'Recupera 40 de Vitalidade.' },
         essencia_meditacao:  { nome: 'Essência de Meditação',  emoji: '✨', preco: 30,  efeito: { energia: { esp: 40 } },  desc: 'Recupera 40 de Espiritualidade.' },
         incenso_calmante:    { nome: 'Incenso Calmante',       emoji: '🕯️', preco: 40,  efeito: { energia: { san: 40 } },  desc: 'Recupera 40 de Sanidade.' },
-        selo_purificacao:    { nome: 'Selo de Purificação',    emoji: '📿', preco: 120, efeito: { instabilidade: -30 },    desc: 'Reduz 30 pontos de instabilidade.' }
+        selo_purificacao:    { nome: 'Selo de Purificação',    emoji: '📿', preco: 120, efeito: { instabilidade: -30 },    desc: 'Reduz 30 pontos de instabilidade.' },
+        bandagem:            { nome: 'Bandagem Esterilizada',  emoji: '🩹', preco: 20,  efeito: { energia: { vit: 25 } },  desc: 'Curativo rápido. Recupera 25 de Vitalidade.' },
+        poção_calma:         { nome: 'Poção Calmante',         emoji: '🫗', preco: 55,  efeito: { energia: { san: 55 } },  desc: 'Acalma a mente. Recupera 55 de Sanidade.' },
+        oleo_bencao:         { nome: 'Óleo de Bênção',         emoji: '🛢️', preco: 70,  efeito: { energia: { esp: 55 } },  desc: 'Óleo ritualístico. Recupera 55 de Espiritualidade.' },
+        kit_ritual:          { nome: 'Kit de Ritual',          emoji: '🕯️', preco: 90,  efeito: { energia: { esp: 35, san: 20 } }, desc: 'Velas e ervas para rituais. +35 Espiritualidade, +20 Sanidade.' },
+
+        // ── Armas (estilo LotM / vitoriano / Beyonder) ──
+        revolver_klein:      { nome: 'Revólver de Klein',      emoji: '🔫', preco: 180, tipo: 'arma', desc: 'Revólver clássico estilo vitoriano, confiável em becos e rituais perigosos.' },
+        revolver_prata:      { nome: 'Revólver de Balas de Prata', emoji: '🔫', preco: 260, tipo: 'arma', desc: 'Revólver com balas de prata, útil contra criaturas corrompidas.' },
+        bengala_espada:      { nome: 'Bengala-Espada',         emoji: '🦯', preco: 220, tipo: 'arma', desc: 'Elegante por fora, lâmina escondida por dentro. Discreta e letal.' },
+        adaga_ritual:        { nome: 'Adaga Ritual',           emoji: '🗡️', preco: 120, tipo: 'arma', desc: 'Lâmina curta usada em rituais e combates próximos.' },
+        faca_caça:           { nome: 'Faca de Caça',           emoji: '🔪', preco: 90,  tipo: 'arma', desc: 'Simples, resistente, boa para sobrevivência.' },
+        espada_curta:        { nome: 'Espada Curta',           emoji: '⚔️', preco: 200, tipo: 'arma', desc: 'Lâmina leve para combate urbano.' },
+        sabre_naval:         { nome: 'Sabre Naval',            emoji: '⚔️', preco: 240, tipo: 'arma', desc: 'Sabre de marinheiro, bom em convés e nas ruas.' },
+        rifle_caça:          { nome: 'Rifle de Caça',          emoji: '🪖', preco: 320, tipo: 'arma', desc: 'Rifle de longo alcance, poderoso mas pouco discreto.' },
+        espingarda:          { nome: 'Espingarda de Cano Duplo', emoji: '💥', preco: 340, tipo: 'arma', desc: 'Devastadora de perto, comum entre caçadores.' },
+        besta_leve:          { nome: 'Besta Leve',             emoji: '🏹', preco: 210, tipo: 'arma', desc: 'Silenciosa e prática para emboscadas.' },
+        cajado_oculto:       { nome: 'Cajado Oculto',          emoji: '🪄', preco: 280, tipo: 'arma', desc: 'Cajado reforçado para canalizar golpes e rituais.' },
+        luvas_boxe:          { nome: 'Luvas de Boxe Reforçadas', emoji: '🥊', preco: 140, tipo: 'arma', desc: 'Para Beyonders que resolvem no punho.' },
+        chicote:             { nome: 'Chicote de Couro',       emoji: '🪢', preco: 110, tipo: 'arma', desc: 'Rápido, útil para controlar distância.' },
+        amuleto_protecao:    { nome: 'Amuleto de Proteção',    emoji: '🧿', preco: 160, tipo: 'equipamento', desc: 'Amuleto espiritual simples para proteção em missões.' },
+        cartucho_prata:      { nome: 'Cartucho de Prata',      emoji: '🧨', preco: 75,  efeito: { energia: { vit: 10 } }, desc: 'Munição especial preparada (item de suprimento). Recupera 10 de Vitalidade ao se recompor.' },
+        lampiao:             { nome: 'Lampião de Caçador',     emoji: '🏮', preco: 95,  tipo: 'equipamento', desc: 'Ilumina ruínas e afasta o medo do escuro.' },
+        capa_vitoriana:      { nome: 'Capa Vitoriana Reforçada', emoji: '🧥', preco: 150, tipo: 'equipamento', desc: 'Capa resistente, ajuda a se misturar na cidade.' },
+        luneta:              { nome: 'Luneta',                 emoji: '🔭', preco: 130, tipo: 'equipamento', desc: 'Útil para observar alvos e perigos à distância.' },
+        baralho_tarot:       { nome: 'Baralho de Tarô',        emoji: '🃏', preco: 100, tipo: 'equipamento', desc: 'Ferramenta de adivinhação e disfarce para encontros secretos.' },
+        granada_fumaca:      { nome: 'Granada de Fumaça',      emoji: '💨', preco: 85,  efeito: { energia: { esp: 10 } }, desc: 'Cria distração para fugir. Recupera 10 de Espiritualidade (foco).' }
     }
 };

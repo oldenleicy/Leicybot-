@@ -120,7 +120,7 @@ function textoLista(p, lista, universoId, universo) {
     });
     t += `\n📖 História concluída: ${m.historia.length} capítulo(s)`;
     t += '\n\nPara aceitar: *!rpg missao aceitar [número]*';
-    if (Number(universoId) === 1) t += '\n🎬 No Universo 1 as missões são imersivas: use *!acao [o que você faz]* durante a missão.';
+    if (Number(universoId) === 1 || Number(universoId) === 2) t += '\n🎬 Missões imersivas: use *!acao [o que você faz]* durante a missão.';
     return t;
 }
 
@@ -242,11 +242,11 @@ async function cmdAceitar(ctx, args, dados) {
         p.energias[chave] = Math.max(0, Math.round(((p.energias[chave] || 0) - x.custo[chave]) * 100) / 100);
     });
 
-    // Universo 1: missão imersiva por cenas (Fase 2)
-    if (Number(ctx.universoId) === 1) {
+    // Missão imersiva por cenas (Universo 1 e 2)
+    if (Number(ctx.universoId) === 1 || Number(ctx.universoId) === 2) {
         p.missao_ativa = MissaoCenas.iniciar(x, p, dados);
         salvarDB(db);
-        return responder(`${MissaoCenas.renderizarCena(x, p.missao_ativa, p, dados)}\n\n_Custo pago: ${custoTexto(universo, x.custo)}_`);
+        return responder(`${MissaoCenas.renderizarCena(x, p.missao_ativa, p, dados, ctx.universoId)}\n\n_Custo pago: ${custoTexto(universo, x.custo)}_`);
     }
 
     p.missao_ativa = { id: x.id, aceita_em: agora };
@@ -260,7 +260,7 @@ async function cmdMostrar(ctx, dados) {
     const x = dados.mundo.missoes.find(m => m.id === p.missao_ativa.id);
     if (!x) { p.missao_ativa = null; ctx.salvarDB(ctx.db); return responder('🌫️ Essa missão não existe mais e foi cancelada.'); }
     if (p.missao_ativa.modo === 'cenas') {
-        return responder(MissaoCenas.renderizarCena(x, p.missao_ativa, p, dados));
+        return responder(MissaoCenas.renderizarCena(x, p.missao_ativa, p, dados, ctx.universoId));
     }
     return responder(textoDecisao(x, p, dados));
 }
@@ -282,9 +282,9 @@ async function cmdEscolher(ctx, args, dados) {
     const x = dados.mundo.missoes.find(m => m.id === p.missao_ativa.id);
     if (!x) { p.missao_ativa = null; salvarDB(db); return responder('🌫️ Essa missão não existe mais e foi cancelada.'); }
 
-    // ── Modo imersivo por cenas (Universo 1) ──
+    // ── Modo imersivo por cenas (Universo 1 e 2) ──
     if (p.missao_ativa.modo === 'cenas') {
-        const cenas = MissaoCenas.obterCenas(x, p, dados);
+        const cenas = MissaoCenas.obterCenas(x, p, dados, ctx.universoId);
         const idxCena = Math.max(0, Math.min(p.missao_ativa.cena || 0, cenas.length - 1));
         const cena = cenas[idxCena];
         const n = parseInt(args[0], 10);
@@ -295,7 +295,7 @@ async function cmdEscolher(ctx, args, dados) {
                 // delega para ação livre (IA/heurística)
                 return acaoLivre(ctx, textoLivre);
             }
-            return responder(`❓ Escolha uma opção de 1 a ${cena.opcoes.length}.\n\n${MissaoCenas.renderizarCena(x, p.missao_ativa, p, dados)}`);
+            return responder(`❓ Escolha uma opção de 1 a ${cena.opcoes.length}.\n\n${MissaoCenas.renderizarCena(x, p.missao_ativa, p, dados, ctx.universoId)}`);
         }
         if (escolha.bloqueio) {
             return responder(`🔒 Essa opção está trancada: ${escolha.bloqueio}.\n\nEscolha outra opção.`);
@@ -328,6 +328,7 @@ async function cmdEscolher(ctx, args, dados) {
                 const infoAv = resumoPersonagemMissao(p, dados);
                 const historico = Array.isArray(p.missao_ativa.historico) ? p.missao_ativa.historico.slice(-8) : [];
                 avaliacaoAtuacao = await avaliarAtuacaoComIA(ctx, {
+                    universoId: Number(ctx.universoId),
                     missao: { titulo: x.titulo, categoria: x.categoria, cena: String(x.cena || '').slice(0, 200) },
                     personagem: { nome: p.nome, caminho: infoAv.nomeCaminho, sequencia: infoAv.titulo, papel: String(infoAv.papel || '').slice(0, 180) },
                     historico,
@@ -413,7 +414,7 @@ async function cmdEscolher(ctx, args, dados) {
         if (p.missao_ativa.cena >= cenas.length) p.missao_ativa.cena = cenas.length - 1;
         salvarDB(db);
         const feedback = `✅ *Ação registrada:* ${escolha.texto}`;
-        return responder(`${feedback}\n\n${MissaoCenas.renderizarCena(x, p.missao_ativa, p, dados)}`);
+        return responder(`${feedback}\n\n${MissaoCenas.renderizarCena(x, p.missao_ativa, p, dados, ctx.universoId)}`);
     }
 
     // ── Modo legado (linear) ──
@@ -573,7 +574,12 @@ async function interpretarAcaoComIA(ctx, payload) {
     try {
         const groq = require('../groqIA');
         if (!groq || typeof groq.chamarIA !== 'function') return null;
-        const system = `Você é o mestre de uma missão de RPG (Lord of the Mysteries). Interprete a ação do jogador e responda SOMENTE JSON válido, sem markdown.
+        const nomeUniverso = Number(payload.universoId) === 2 ? 'Jujutsu Kaisen (anime)' : 'Lord of the Mysteries';
+        const contextoUniverso = Number(payload.universoId) === 2
+            ? 'Universo: Jujutsu Kaisen. Use termos fiéis ao anime: energia amaldiçoada, maldições, exorcizar, barreira, feiticeiro jujutsu, shikigami, domínio simples quando fizer sentido. Não invente poderes novos.'
+            : 'Universo: Lord of the Mysteries. Use atmosfera vitoriana/oculta, Beyonders, rituais, investigação.';
+        const system = `Você é o mestre de uma missão de RPG (${nomeUniverso}). ${contextoUniverso}
+Interprete a ação do jogador e responda SOMENTE JSON válido, sem markdown.
 Regras:
 - Não conceda recompensa, item, vitória automática, dano numérico ou controle fora da cena.
 - A ação pode dar certo, parcialmente ou mal, dependendo do contexto.
@@ -600,8 +606,12 @@ async function avaliarAtuacaoComIA(ctx, payload) {
     try {
         const groq = require('../groqIA');
         if (!groq || typeof groq.chamarIA !== 'function') return null;
-        const system = `Você avalia atuação de RPG (Lord of the Mysteries). Responda SOMENTE JSON válido.
-Avalie o quanto as ações do jogador combinaram com o PAPEL/ATUAÇÃO da sequência.
+        const nomeUniverso = Number(payload.universoId) === 2 ? 'Jujutsu Kaisen' : 'Lord of the Mysteries';
+        const criterio = Number(payload.universoId) === 2
+            ? 'Avalie o quanto as ações combinaram com o papel de feiticeiro jujutsu, o contexto da missão e a coerência (cautela, exorcizar, proteger civis, trabalho em equipe quando fizer sentido).'
+            : 'Avalie o quanto as ações do jogador combinaram com o PAPEL/ATUAÇÃO da sequência.';
+        const system = `Você avalia atuação de RPG (${nomeUniverso}). Responda SOMENTE JSON válido.
+${criterio}
 - Não dê recompensas. Só avalie.
 - "nota": inteiro 0-100.
 - "motivo": 1 frase curta em português.
@@ -630,7 +640,7 @@ async function acaoLivre(ctx, textoAcao) {
     const x = dados.mundo.missoes.find(m => m.id === p.missao_ativa.id);
     if (!x) { p.missao_ativa = null; salvarDB(db); return responder('🌫️ Missão não encontrada.'); }
 
-    const cenas = MissaoCenas.obterCenas(x, p, dados);
+    const cenas = MissaoCenas.obterCenas(x, p, dados, universoId);
     const idxCena = Math.max(0, Math.min(p.missao_ativa.cena || 0, cenas.length - 1));
     const cena = cenas[idxCena];
 
@@ -647,6 +657,7 @@ async function acaoLivre(ctx, textoAcao) {
     const info = resumoPersonagemMissao(p, dados);
     const historico = Array.isArray(p.missao_ativa.historico) ? p.missao_ativa.historico.slice(-6) : [];
     const payload = {
+        universoId: Number(universoId),
         missao: { titulo: x.titulo, categoria: x.categoria, objetivo: String(x.cena || '').slice(0, 220) },
         cena: { id: cena.id, texto: String(cena.texto || '').slice(0, 500), opcoes: cena.opcoes.map((o, i) => ({ n: i + 1, texto: String(o.texto || '').slice(0, 120), bloqueada: !!o.bloqueio })) },
         personagem: { nome: p.nome, caminho: info.nomeCaminho, sequencia: info.titulo, papel: String(info.papel || '').slice(0, 180) },
