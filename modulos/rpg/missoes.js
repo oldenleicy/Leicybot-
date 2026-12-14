@@ -593,7 +593,7 @@ Regras:
 - "sucesso": bom|parcial|ruim.
 - "tag": cautela|risco|pista|blefe|social|preparo|pressa|furtivo|nenhum.`;
         const user = JSON.stringify(payload);
-        const raw = await groq.chamarIA(user, system, ctx.sender || 'missao');
+        const raw = await groq.chamarIA({ sistema: system, usuario: user });
         return extrairJson(raw);
     } catch (e) {
         return null;
@@ -616,7 +616,7 @@ ${criterio}
 - "nota": inteiro 0-100.
 - "motivo": 1 frase curta em português.
 - "digestao_extra": inteiro 0-6 (0 se ruim, 2-4 se ok, 5-6 se excelente e bem no papel).`;
-        const raw = await groq.chamarIA(JSON.stringify(payload), system, ctx.sender || 'missao-av');
+        const raw = await groq.chamarIA({ sistema: system, usuario: JSON.stringify(payload) });
         const obj = extrairJson(raw);
         if (!obj) return null;
         const nota = Math.max(0, Math.min(100, parseInt(obj.nota, 10) || 0));
