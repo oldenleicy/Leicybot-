@@ -106,6 +106,10 @@ function detectarMotivo(p) {
     const energia = Number(a.energia) || 0;
     const controle = Number(a.controle_energia) || 0;
     const dom = Number(a.dom) || 0;
+    // Indicação explícita (gancho futuro / manual)
+    if (p.indicacao_mentor && typeof p.indicacao_mentor === 'object' && p.indicacao_mentor.npc) {
+        return { motivo: 'indicacao', npc: String(p.indicacao_mentor.npc) };
+    }
     // Energia perigosa (Yuta-like): energia pelo menos o dobro do controle
     if (controle > 0 && energia >= controle * 2 && energia >= 20) return { motivo: 'energia_perigosa', npc: 'gojo' };
     // Herdeiro: clã grande e Dom alto, ainda sem mentor
@@ -142,6 +146,14 @@ function compatibilidade(p, npcId) {
         if (g === '4' || g === '3') score += 10;
         if (g === '2' || g === '1' || g === 'especial') score += 15;
     }
+    // provas verificáveis (convencer por fatos)
+    const missoes = (p && p.stats && Number(p.stats.missoes)) || 0;
+    const vitorias = (p && p.stats && Number(p.stats.duelos_v)) || 0;
+    score += Math.min(10, missoes * 2);
+    score += Math.min(6, vitorias);
+    if (p && p.escola && p.escola.matriculado) score += 5;
+    if (p && p.escola && typeof p.escola.defasagem === 'number' && p.escola.defasagem <= 1) score += 3;
+
     if (npcId === 'gojo') {
         score += Math.min(20, Math.floor(((Number(a.energia)||0) + (Number(a.controle_energia)||0)) / 4));
         if (detectaMotivoGojo(p)) score += 15;
@@ -152,6 +164,7 @@ function compatibilidade(p, npcId) {
         score += Math.min(15, Math.floor(((Number(a.controle_energia)||0) + (Number(a.intelecto)||0)) / 4));
     } else if (npcId === 'yaga') {
         score += 10;
+        if (p && p.escola && p.escola.matriculado) score += 5;
     } else {
         score += Math.min(10, Math.floor(((Number(a.energia)||0) + (Number(a.forca)||0)) / 6));
     }
@@ -193,6 +206,7 @@ function motivoTexto(motivo) {
         energia_perigosa: 'sua energia amaldiçoada é grande demais para seu controle atual',
         herdeiro: 'seu clã e seu domínio chamam atenção',
         talento_bruto: 'seu físico está muito acima da média para o seu grau',
+        indicacao: 'alguém indicou você para treinamento',
         observacao: 'vi você em ação e gostei do que vi'
     };
     return map[motivo] || map.observacao;
