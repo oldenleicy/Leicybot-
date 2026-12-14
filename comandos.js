@@ -444,7 +444,7 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
         }
 
         // RPG (modo RPG com universos): !universo, !rpg e !menurpg — lógica toda em modulos/rpg/
-        const cmdsRpg = ['rpg', 'universo', 'menurpg', 'escola'];
+        const cmdsRpg = ['rpg', 'universo', 'menurpg', 'escola', 'acao'];
         if (cmdsRpg.includes(comandoUnico)) {
             const executarRpg = rpgModulo.rpgModulo || rpgModulo.default || rpgModulo;
             return await executarRpg(sock, msg, comandoUnico, argumentos, db, salvarDB, possuiPermissaoComando);
