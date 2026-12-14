@@ -401,7 +401,11 @@ async function cmdTreinar(ctx, args, regras) {
     let corpo;
     if (ehAtuacao) {
         const subiu = adicionarDigestao(p, CONFIG.atuacao.digestao * rend);
-        const papel = regras.pocoes.papeis && regras.pocoes.papeis[p.caminho];
+        let papel = regras.pocoes.papeis && regras.pocoes.papeis[p.caminho];
+        if (Number(universoId) === 1) {
+            const infoSeq = infoSequenciaLotm(p.caminho, p.patamar);
+            if (infoSeq && infoSeq.papel) papel = infoSeq.papel;
+        }
         const titulo = caminho.sequencias[Math.min(p.patamar || 0, caminho.sequencias.length - 1)];
         if (Number(universoId) === 2) {
             corpo = `🎭 *DOMÍNIO — ${caminho.nome} · ${titulo}*\n${papel ? `_${papel}_\n` : ''}\n➔ 🧿 Maestria: ${barra(p.maestria, 100)} *${p.maestria}%* (+${subiu})`;
@@ -460,13 +464,62 @@ function consumirIngredientes(p, formula) {
     });
 }
 
-// Sobe um degrau: gasta a poção, zera a digestão e dá +1 no atributo principal.
-function aplicarAvanco(p, formula, caminho) {
+// Sobe um degrau: gasta a poção, zera a digestão e aplica ganhos da sequência (LotM) ou +1 atributo principal (fallback).
+function formatarGanhos(ganhos) {
+    if (!ganhos || typeof ganhos !== 'object') return '';
+    const ordem = ['forca','agilidade','mente','espirito'];
+    const partes = [];
+    for (const k of ordem) {
+        const n = Number(ganhos[k] || 0);
+        if (n) partes.push(`${nomeAtributo(k)} +${n}`);
+    }
+    for (const [k,n] of Object.entries(ganhos)) {
+        if (ordem.includes(k)) continue;
+        const v = Number(n||0);
+        if (v) partes.push(`${nomeAtributo(k)} +${v}`);
+    }
+    return partes.join(', ');
+}
+
+function infoSequenciaLotm(caminhoId, patamar) {
+    try {
+        const Seq = require('./dados/lotm_sequencias');
+        const lista = Seq && Seq[caminhoId];
+        return Array.isArray(lista) ? (lista[patamar] || null) : null;
+    } catch (e) { return null; }
+}
+
+function aplicarAvanco(p, formula, caminho, universoId = null) {
     consumirIngredientes(p, formula);
-    p.patamar = (p.patamar || 0) + 1;
+    const novoPatamar = (p.patamar || 0) + 1;
+    p.patamar = novoPatamar;
     p.maestria = 0;
-    const chaveBonus1 = Jogador.chaveBonus(p, caminho.atributo_principal);
-    p.atributos[chaveBonus1] = (p.atributos[chaveBonus1] || 0) + 1;
+
+    let ganhosAplicados = null;
+    try {
+        if (Number(universoId || p.universo) === 1) {
+            const info = infoSequenciaLotm(caminho.id, novoPatamar);
+            if (info && info.ganhos && typeof info.ganhos === 'object') {
+                ganhosAplicados = {};
+                for (const [attr, qtd] of Object.entries(info.ganhos)) {
+                    const n = Math.max(0, Math.floor(Number(qtd) || 0));
+                    if (!n) continue;
+                    const chave = Jogador.chaveBonus(p, attr);
+                    p.atributos[chave] = (p.atributos[chave] || 0) + n;
+                    ganhosAplicados[attr] = n;
+                }
+            }
+        }
+    } catch (e) { ganhosAplicados = null; }
+
+    if (!ganhosAplicados || Object.keys(ganhosAplicados).length === 0) {
+        const chaveBonus1 = Jogador.chaveBonus(p, caminho.atributo_principal);
+        p.atributos[chaveBonus1] = (p.atributos[chaveBonus1] || 0) + 1;
+        ganhosAplicados = { [caminho.atributo_principal]: 1 };
+    }
+
+    p._ultimo_avanco_ganhos = ganhosAplicados;
+    return ganhosAplicados;
 }
 
 function requisitosDaProvaJjk(personagem, prova) {
@@ -612,6 +665,15 @@ async function cmdAvancar(ctx, args, regras) {
         t += `${okDed ? '✅' : '❌'} Dedicação: ${dedicacao}/${dedMin}\n`;
         t += `${okIng ? '✅' : '❌'} Poção:\n`;
         itens.forEach(i => { t += `   ${i.tem >= i.qtd ? '▫️' : '▪️'} ${i.nome} ×${i.qtd} (${i.tem}/${i.qtd})\n`; });
+        const proxInfo = (Number(universoId) === 1) ? infoSequenciaLotm(caminho.id, proximo) : null;
+        if (proxInfo) {
+            const g = formatarGanhos(proxInfo.ganhos);
+            if (g) t += `\n🔓 *Ao avançar:* ${g}`;
+            if (proxInfo.resumo) t += `\n🧬 ${proxInfo.resumo}`;
+            if (proxInfo.papel) t += `\n🎭 Atuação: ${proxInfo.papel}`;
+        } else {
+            t += `\n🔓 *Ao avançar:* ${nomeAtributo(caminho.atributo_principal)} +1`;
+        }
         return t;
     };
 
@@ -624,9 +686,14 @@ async function cmdAvancar(ctx, args, regras) {
             else if (!okDig) t += '\n🎭 Digira a poção atuando: *!rpg treinar atuacao*.';
             return responder(t);
         }
-        aplicarAvanco(p, formula, caminho);
+        const ganhos = aplicarAvanco(p, formula, caminho, universoId);
         salvarDB(db);
-        return responder(`🌟 *AVANÇO CONCLUÍDO!*\n\nVocê digeriu a poção por completo e subiu para *${Universos.rotuloPatamar(universoId, p)} — ${tituloProx}*.\n\n➔ ${nomeAtributo(caminho.atributo_principal)} +1\n➔ Seus limites de energia aumentaram.\n➔ A digestão recomeça do zero para a nova poção.`);
+        const infoSeq = infoSequenciaLotm(caminho.id, p.patamar);
+        let msgAv = `🌟 *AVANÇO CONCLUÍDO!*\n\nVocê digeriu a poção por completo e subiu para *${Universos.rotuloPatamar(universoId, p)} — ${tituloProx}*.\n\n➔ ${formatarGanhos(ganhos) || (nomeAtributo(caminho.atributo_principal) + ' +1')}`;
+        if (infoSeq && infoSeq.resumo) msgAv += `\n➔ Identidade: ${infoSeq.resumo}`;
+        if (infoSeq && infoSeq.papel) msgAv += `\n🎭 Atuação: ${infoSeq.papel}`;
+        msgAv += `\n➔ Seus limites de energia aumentaram.\n➔ A digestão recomeça do zero para a nova poção.`;
+        return responder(msgAv);
     }
 
     // ── avanço forçado (sem digerir) ──
@@ -645,8 +712,13 @@ async function cmdAvancar(ctx, args, regras) {
         return responder(`⚠️ *AVANÇO FORÇADO*\n\nDigestão atual: *${digestao}%*. Forçar agora gera *+${penalidade}* de instabilidade (você está com ${Math.round(atual)}/${I.limite}).\n\n${total >= I.limite ? `🚨 Isso ultrapassa o limite: você *perderá o controle por ${I.bloqueio_horas}h* e sua ${universo.energias.find(e => e.chave === 'san').nome} vai a zero.\n\n` : ''}A instabilidade reduz seu rendimento e só passa com o tempo.\n\nPara confirmar: *!rpg avancar forcar confirmar*`);
     }
 
-    aplicarAvanco(p, formula, caminho);
+    const ganhosF = aplicarAvanco(p, formula, caminho, universoId);
+    const infoSeqF = infoSequenciaLotm(caminho.id, p.patamar);
     let msg = `🌟 Você forçou o avanço para *${Universos.rotuloPatamar(universoId, p)} — ${tituloProx}*.\n\n`;
+    msg += `➔ ${formatarGanhos(ganhosF) || (nomeAtributo(caminho.atributo_principal) + ' +1')}\n`;
+    if (infoSeqF && infoSeqF.resumo) msg += `➔ Identidade: ${infoSeqF.resumo}\n`;
+    if (infoSeqF && infoSeqF.papel) msg += `🎭 Atuação: ${infoSeqF.papel}\n`;
+    msg += `\n`;
     if (total >= I.limite) {
         p.instabilidade.valor = I.residual;
         p.instabilidade.atualizado_em = agora;
