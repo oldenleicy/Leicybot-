@@ -28,15 +28,22 @@ function registrarAcao(ctx, evento = 'acao') {
         if (!p) return;
         const n = garantirEstadoNpc(p);
         if (!n) return;
-        n.ultimo_acao_ts = agora();
+        const agoraTs = agora();
+        // "dias sem aparecer" (lazy): se ficou 3+ dias fora e tinha vínculo, marca pendência
+        if (n.ultimo_acao_ts && (agoraTs - n.ultimo_acao_ts) >= 3 * 24 * 60 * 60 * 1000) {
+            n._ausente_dias = Math.floor((agoraTs - n.ultimo_acao_ts) / (24 * 60 * 60 * 1000));
+        } else {
+            n._ausente_dias = 0;
+        }
+        n.ultimo_acao_ts = agoraTs;
         n.ultimo_acao_grupo = ctx.from || n.ultimo_acao_grupo;
         n.ultimo_evento = String(evento || 'acao');
         // marca gatilho de treino (para "meio do treino pessoal")
         if (evento === 'treino') {
             n.treino_janela = Array.isArray(n.treino_janela) ? n.treino_janela : [];
-            n.treino_janela.push(agora());
+            n.treino_janela.push(agoraTs);
             // mantém só últimos 40 min
-            const corte = agora() - 40 * 60 * 1000;
+            const corte = agoraTs - 40 * 60 * 1000;
             n.treino_janela = n.treino_janela.filter(t => t >= corte);
         }
     } catch (e) { /* presença nunca deve quebrar comando */ }
@@ -199,6 +206,13 @@ function nomeNpc(npcId) {
 // ── Gatilho espontâneo (para ser chamado pelo dispatcher) ──────
 
 function pickNpcPorEvento(evento, p) {
+    // Retorno após ausência longa (aluno/mentor)
+    const aus = p && p.npc && Number(p.npc._ausente_dias || 0);
+    const matriculado = !!(p && p.escola && p.escola.matriculado);
+    if (aus >= 3 && (matriculado || p.mentor)) {
+        const npcRetorno = p.mentor || 'yaga';
+        return { npcId: npcRetorno, tipo: 'comentario', eventoForcado: 'retorno' };
+    }
     // Recrutamento tem prioridade se houver motivo
     const rec = detectarMotivo(p);
     if (rec && !p.mentor && !cooldownAtivo(p, rec.npc, 'negativa_ate') && !cooldownAtivo(p, rec.npc, 'recusa_ate')) {
@@ -207,11 +221,18 @@ function pickNpcPorEvento(evento, p) {
     // Gatilhos de presença por evento (mensagem curta, sem convite)
     const mapa = {
         missao: { npcId: 'nanami', tipo: 'comentario' },
+        missao_concluida: { npcId: 'nanami', tipo: 'comentario' },
         exorcismo: { npcId: 'nanami', tipo: 'comentario' },
+        exorcismo_concluido: { npcId: 'nanami', tipo: 'comentario' },
         exploracao: { npcId: 'yaga', tipo: 'comentario' },
+        exploracao_concluida: { npcId: 'yaga', tipo: 'comentario' },
         duelo: { npcId: 'maki', tipo: 'comentario' },
+        duelo_fim: { npcId: 'maki', tipo: 'comentario' },
         treino: { npcId: 'maki', tipo: 'comentario' },
         exame: { npcId: 'yaga', tipo: 'comentario' },
+        exame_passou: { npcId: 'yaga', tipo: 'comentario' },
+        avancar: { npcId: 'yaga', tipo: 'comentario' },
+        avancou: { npcId: 'yaga', tipo: 'comentario' },
         escola: { npcId: 'yaga', tipo: 'comentario' }
     };
     return mapa[evento] || null;
@@ -222,25 +243,36 @@ function mensagemComentario(npcId, evento, p) {
     const msgs = {
         nanami: {
             missao: `Nanami te observa de longe. "Bom trabalho, ${nome}. Mas não relaxa — o próximo serviço não espera."`,
+            missao_concluida: `Nanami: "Missão concluída, ${nome}. Registre o que aprendeu e siga em frente."`,
             exorcismo: `Nanami comenta: "Você terminou o exorcismo. Eficiente. Isso é o mínimo."`,
+            exorcismo_concluido: `Nanami comenta: "Exorcismo concluído. Eficiente. Isso é o mínimo."`,
+            retorno: `Nanami: "Você sumiu por uns dias, ${nome}. Trabalho de feiticeiro não espera rotina."`,
             default: `Nanami: "Continue trabalhando com consistência, ${nome}."`
         },
         yaga: {
             exploracao: `Yaga aparece por perto. "Voltou inteiro da exploração, ${nome}? Bom. Relate o que viu."`,
+            exploracao_concluida: `Yaga aparece por perto. "Voltou inteiro da exploração, ${nome}? Bom. Relate o que viu."`,
             exame: `Yaga: "Exame concluído. O resultado importa, mas o que você aprendeu importa mais."`,
+            exame_passou: `Yaga: "Você passou no exame, ${nome}. Continue com disciplina."`,
+            avancar: `Yaga: "Um avanço importante, ${nome}. Não deixe o grau subir mais rápido que sua cabeça."`,
+            avancou: `Yaga: "Um avanço importante, ${nome}. Não deixe o grau subir mais rápido que sua cabeça."`,
             escola: `Yaga: "Vi que você esteve na escola. Isso é o básico para crescer."`,
+            retorno: `Yaga: "Você ficou dias sem aparecer, ${nome}. Na escola, ausência também é aprendizado perdido."`,
             default: `Yaga: "Continue firme, ${nome}."`
         },
         maki: {
             duelo: `Maki cruza os braços. "Vi seu duelo, ${nome}. Dá pra melhorar — mas não foi ruim."`,
+            duelo_fim: `Maki cruza os braços. "Duelo encerrado, ${nome}. Dá pra melhorar — mas não foi ruim."`,
             treino: `Maki: "Treinando de novo? Bom. Força sem disciplina não serve pra nada."`,
+            retorno: `Maki: "Sumiu, ${nome}? Se quer ficar forte, não desaparece assim."`,
             default: `Maki: "Não para, ${nome}."`
         },
         gojo: {
+            retorno: `Gojo sorri. "Olha só, ${nome} voltou. Achei que tinha desistido."`,
             default: `Gojo sorri. "Ei, ${nome}. Você está ficando interessante."`
         }
     };
-    const m = msgs[npcId] || {};
+    const m = msgs[npcId] || msgs.yaga || {};
     return m[evento] || m.default || `${nomeNpc(npcId)} te nota de passagem.`;
 }
 
@@ -279,8 +311,21 @@ async function tentarGatilho(ctx, evento = 'acao') {
 
         // Comentário espontâneo
         marcarContato(p);
-        p.npc.ultimo_gatilho = evento;
-        return `💬 ${mensagemComentario(pick.npcId, evento, p)}`;
+        const eventoMsg = pick.eventoForcado || evento;
+        p.npc.ultimo_gatilho = eventoMsg;
+        if (p.npc._ausente_dias) p.npc._ausente_dias = 0;
+        return `💬 ${mensagemComentario(pick.npcId, eventoMsg, p)}`;
+    } catch (e) {
+        return null;
+    }
+}
+
+async function notificar(ctx, evento = 'acao') {
+    try {
+        registrarAcao(ctx, evento);
+        if (!ctx || !ctx.personagem || Number(ctx.universoId) !== 2) return null;
+        if (ctx.pularPresenca) return null;
+        return await tentarGatilho(ctx, evento);
     } catch (e) {
         return null;
     }
@@ -288,6 +333,7 @@ async function tentarGatilho(ctx, evento = 'acao') {
 
 module.exports = {
     registrarAcao,
+    notificar,
     tentarGatilho,
     jogadorAtivo,
     podeFalarEspontaneo,

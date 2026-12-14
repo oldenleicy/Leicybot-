@@ -306,6 +306,7 @@ async function cmdEscolher(ctx, args, dados) {
     else if (!m.historia.includes(x.id)) m.historia.push(x.id);
     p.missao_ativa = null;
     p.stats.missoes = (p.stats.missoes || 0) + 1;
+    ctx._eventoPresenca = 'missao_concluida';
     salvarDB(db);
 
     const linhasItens = Object.keys(ganhos).map(id => {
