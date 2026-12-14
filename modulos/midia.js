@@ -272,6 +272,191 @@ function resultadoDivergeDoTermo(termoBuscado, resultadoEncontrado) {
 
 const AVISO_RESULTADO_APROXIMADO = "⚠️ Não achei exato, mostrando o mais próximo:\n\n";
 
+// ─── INFORMAÇÕES DA MÚSICA (mostradas depois do !play) ───
+// Funciona como o "card" de apps de música: título, artista, participações
+// (feats), produtor (quando o MusicBrainz tem), álbum, lançamento, gênero,
+// duração e se é explícita. Tudo é "melhor esforço": qualquer falha aqui
+// NUNCA afeta o áudio, que já foi enviado antes desta mensagem.
+
+async function fetchComTimeout(url, ms = 6000, headers = undefined) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), ms);
+    try {
+        return await fetch(url, headers ? { signal: ctrl.signal, headers } : { signal: ctrl.signal });
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+// Tira do título do vídeo as partes que não fazem parte do nome da música
+// (ex: "(Official Music Video)", "[Lyric Video]", "HD", "Remastered").
+function limparTermoMusical(titulo) {
+    return String(titulo || '')
+        .replace(/\((?:official|oficial|clipe|videoclipe|vídeo|video|áudio|audio|lyric|lyrics|letra|legendado|visualizer|visualiser|hd|hq|4k|8k|remaster(?:ed)?|ao vivo|aovivo|live)[^)]*\)/gi, ' ')
+        .replace(/\[(?:official|oficial|clipe|vídeo|video|áudio|audio|lyric|lyrics|letra|legendado|hd|hq|4k|8k)[^\]]*\]/gi, ' ')
+        .replace(/\b(?:official\s+music\s+video|official\s+video|official\s+audio|videoclipe\s+oficial|clipe\s+oficial|lyric\s+video|com\s+legendas?|legendado)\b/gi, ' ')
+        .replace(/\s{2,}/g, ' ')
+        .replace(/[\s\-–—]+$/, '')
+        .trim();
+}
+
+// Separa "Artista feat. Fulano & Beltrano" em { artista, feats }. Aceita o
+// "feat." no meio do título (com ou sem parênteses/colchetes).
+function separarArtistaEFeats(texto) {
+    const bruto = String(texto || '').trim();
+    const re = /[\s(\[]*(?:feat\.?|ft\.?|featuring)\s+([^)\]]+)[)\]]?/i;
+    const m = bruto.match(re);
+    if (!m) return { artista: bruto, feats: '' };
+    const feats = m[1].replace(/[\s\-–—]+$/, '').trim();
+    const artista = (bruto.slice(0, m.index) + ' ' + bruto.slice(m.index + m[0].length))
+        .replace(/\s{2,}/g, ' ')
+        .replace(/\(\s*\)|\[\s*\]/g, ' ')
+        .replace(/\s{2,}/g, ' ')
+        .replace(/[\s\-–—]+$/, '')
+        .trim();
+    return { artista, feats };
+}
+
+// Palavras que não ajudam a identificar a música (artigos, preposições e
+// termos de versão). Servem pra comparação de similaridade.
+const PALAVRAS_VAZIAS_MUSICA = new Set([
+    'de', 'da', 'do', 'das', 'dos', 'the', 'a', 'o', 'as', 'os', 'e', 'and', 'of', 'in', 'no', 'na',
+    'para', 'com', 'feat', 'ft', 'featuring', 'remix', 'version', 'ao', 'vivo', 'live', 'oficial', 'official'
+]);
+function palavrasMusica(texto) {
+    return normalizarParaComparacao(texto).split(' ').filter(p => p && p.length > 1 && !PALAVRAS_VAZIAS_MUSICA.has(p));
+}
+
+// Confere se o resultado do iTunes realmente corresponde ao que foi baixado.
+// Sem isso, uma busca por "Aula de matematica 2026" podia "achar" uma música
+// homônima de 1998 e mostrar dados errados.
+function pareceMesmaMusica(termo, resultado) {
+    const a = palavrasMusica(termo);
+    const b = new Set(palavrasMusica(resultado));
+    if (!a.length || !b.size) return false;
+    let comuns = 0;
+    for (const palavra of a) {
+        if (b.has(palavra)) { comuns++; continue; }
+        for (const outra of b) {
+            if (outra.includes(palavra) || palavra.includes(outra)) { comuns++; break; }
+        }
+    }
+    return (comuns / a.length) >= 0.75;
+}
+
+function formatarDataLancamento(iso) {
+    if (!iso) return null;
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return null;
+    try {
+        return d.toLocaleDateString('pt-PT', { timeZone: 'Africa/Maputo', day: '2-digit', month: '2-digit', year: 'numeric' });
+    } catch (_) {
+        return d.toISOString().slice(0, 10).split('-').reverse().join('/');
+    }
+}
+
+function formatarDuracaoMs(ms) {
+    const total = Math.round((Number(ms) || 0) / 1000);
+    if (!total) return null;
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
+async function buscarInfoItunes(termo) {
+    const url = `https://itunes.apple.com/search?term=${encodeURIComponent(termo)}&entity=song&limit=8&country=US`;
+    const res = await fetchComTimeout(url, 6000);
+    if (!res || !res.ok) return null;
+    const dados = await res.json();
+    const musicas = (dados.results || []).filter(r => r.trackName && r.artistName);
+    if (!musicas.length) return null;
+    // Só aceita resultado que combine de verdade com o termo pedido.
+    const parecido = musicas.find(r => pareceMesmaMusica(termo, `${r.artistName} ${r.trackName}`));
+    return parecido || null;
+}
+
+// MusicBrainz pede no máximo 1 requisição por segundo — por isso espaçamos as
+// chamadas. Se o servidor responder 503 (comum quando está sobrecarregado),
+// tenta uma vez mais; se continuar, o produtor simplesmente não é mostrado.
+let ultimoPedidoMusicBrainz = 0;
+async function pedirMusicBrainz(url) {
+    const espera = 1100 - (Date.now() - ultimoPedidoMusicBrainz);
+    if (espera > 0) await new Promise(r => setTimeout(r, espera));
+    ultimoPedidoMusicBrainz = Date.now();
+    const cabecalhos = { 'User-Agent': 'LeicyBot/1.0 (https://github.com/oldenleicy)' };
+    let res = await fetchComTimeout(url, 4000, cabecalhos);
+    if (res && res.status === 503) {
+        await new Promise(r => setTimeout(r, 2000));
+        ultimoPedidoMusicBrainz = Date.now();
+        res = await fetchComTimeout(url, 4000, cabecalhos);
+    }
+    return res;
+}
+
+async function buscarProdutorMusicBrainz(titulo, artista) {
+    if (!titulo) return null;
+    const consulta = artista
+        ? `recording:"${titulo}" AND artist:"${artista}"`
+        : `recording:"${titulo}"`;
+    const busca = await pedirMusicBrainz(`https://musicbrainz.org/ws/2/recording?query=${encodeURIComponent(consulta)}&fmt=json&limit=3`);
+    if (!busca || !busca.ok) return null;
+    const dadosBusca = await busca.json();
+    const mbid = dadosBusca.recordings && dadosBusca.recordings[0] && dadosBusca.recordings[0].id;
+    if (!mbid) return null;
+    const detalhe = await pedirMusicBrainz(`https://musicbrainz.org/ws/2/recording/${mbid}?inc=artist-rels&fmt=json`);
+    if (!detalhe || !detalhe.ok) return null;
+    const dadosDetalhe = await detalhe.json();
+    const nomes = (dadosDetalhe.relations || [])
+        .filter(r => /producer/i.test(r.type || ''))
+        .map(r => r.artist && r.artist.name)
+        .filter(Boolean);
+    const unicos = [...new Set(nomes)];
+    return unicos.length ? unicos.join(', ') : null;
+}
+
+// Monta a mensagem final. Devolve null se nem título tiver.
+async function montarInfoMusica(tituloArquivo, fonte) {
+    const tituloLimpo = limparTermoMusical(tituloArquivo) || String(tituloArquivo || '').trim();
+    if (!tituloLimpo) return null;
+
+    let itunes = null;
+    try { itunes = await buscarInfoItunes(tituloLimpo); } catch (_) { /* segue sem dados */ }
+
+    const titulo = (itunes && itunes.trackName) || tituloLimpo;
+    const artistaSeparado = separarArtistaEFeats((itunes && itunes.artistName) || '');
+    const tituloSeparado = separarArtistaEFeats(titulo);
+    const artista = artistaSeparado.artista || '';
+    const feats = [...new Set([artistaSeparado.feats, tituloSeparado.feats].filter(Boolean))];
+    const tituloMusica = tituloSeparado.artista || titulo;
+
+    let produtor = null;
+    if (itunes) {
+        try { produtor = await buscarProdutorMusicBrainz(tituloMusica, artista); } catch (_) { /* opcional */ }
+    }
+
+    const linhas = ['🎵 *INFORMAÇÕES DA MÚSICA*', ''];
+    const add = (rotulo, valor) => { if (valor) linhas.push(`${rotulo} ${valor}`); };
+    add('🎧 *Título:*', tituloMusica);
+    add('🎤 *Artista:*', artista);
+    add('🤝 *Participações:*', feats.length ? feats.join(', ') : '');
+    add('🎛️ *Produtor:*', produtor);
+    if (itunes) {
+        const temFaixa = itunes.trackNumber && itunes.trackCount && Number(itunes.trackCount) > 1;
+        const album = itunes.collectionName
+            ? `${itunes.collectionName}${temFaixa ? ` (faixa ${itunes.trackNumber} de ${itunes.trackCount})` : ''}`
+            : '';
+        add('💿 *Álbum:*', album);
+        add('📅 *Lançamento:*', formatarDataLancamento(itunes.releaseDate) || itunes.releaseDate);
+        add('🎼 *Gênero:*', itunes.primaryGenreName);
+        add('⏱️ *Duração:*', formatarDuracaoMs(itunes.trackTimeMillis));
+        if (String(itunes.trackExplicitness || '').toLowerCase() === 'explicit') add('🔞 *Conteúdo:*', 'explícito');
+    }
+    add('🔎 *Fonte do áudio:*', fonte);
+    if (!itunes && !produtor) {
+        linhas.push('');
+        linhas.push('ℹ️ Não encontrei dados musicais (artista/lançamento) para esse áudio — pode ser um vídeo ou uma música fora dos catálogos.');
+    }
+    return linhas.join('\n').trim();
+}
+
 // Retry simples pra APIs instáveis (item 2.2 do plano): tenta de novo 1x em
 // erro de rede ou status 5xx. Em 429 (rate limit) ou na última tentativa,
 // devolve a resposta como está — repetir um 429 na hora só pioraria o limite.
@@ -1050,8 +1235,8 @@ module.exports = async (sock, msg, comando, args) => {
                 // arquivo (via %(title)s) com o termo pedido — só faz sentido em
                 // busca por nome, não quando o usuário já colou um link direto.
                 let avisoPlay = '';
+                const tituloReal = path.basename(arquivoGerado, path.extname(arquivoGerado)).replace(`${prefixo}_`, '');
                 if (!ehLink) {
-                    const tituloReal = path.basename(arquivoGerado, path.extname(arquivoGerado)).replace(`${prefixo}_`, '');
                     if (fonteUsada === 'SoundCloud') {
                         avisoPlay = `ℹ️ O YouTube não deixou baixar agora, então usei o SoundCloud.\nEncontrei: *${tituloReal}*`;
                     } else if (tituloReal && resultadoDivergeDoTermo(busca, tituloReal)) {
@@ -1081,6 +1266,18 @@ module.exports = async (sock, msg, comando, args) => {
                         mimetype: mimetypeAudio,
                         fileName: `${busca}${extAudio || '.mp3'}`
                     }, { quoted: msg });
+
+                    // Depois do áudio, manda o "card" com as informações da
+                    // música. Roda separado e protegido: se alguma API falhar,
+                    // o usuário continua com a música que já recebeu.
+                    try {
+                        const textoInfo = await montarInfoMusica(tituloReal || busca, fonteUsada);
+                        if (textoInfo) {
+                            await sock.sendMessage(from, { text: textoInfo }, { quoted: msg });
+                        }
+                    } catch (eInfo) {
+                        console.error('[PLAY/INFO] Não consegui montar as informações da música:', eInfo && eInfo.message ? eInfo.message : eInfo);
+                    }
                 } else {
                     await sock.sendMessage(from, { video: bufferMidia, caption: `🎬 ${busca}` }, { quoted: msg });
                 }
