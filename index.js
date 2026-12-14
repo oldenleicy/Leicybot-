@@ -24,7 +24,7 @@ const path = require('path');
 let relatorioErros = null;
 try {
     relatorioErros = require('./modulos/relatorioErros');
-    relatorioErros.iniciar({ obterDonoJid: () => DONO_OFICIAL });
+    relatorioErros.iniciar({ obterDonoJid: () => JID_DONO });
 } catch (e) {
     console.error('[SISTEMA] Relatório de erros por WhatsApp não carregou (o bot segue normal):', e.message);
 }
@@ -194,13 +194,46 @@ function salvarDB(dadosNovos) {
 const MEU_NUMERO_WHATSAPP = '258840504242';
 const DONO_OFICIAL = '258877080511@s.whatsapp.net'; // pra onde o backup automático da sessão é enviado
 
+// JID usado de fato pra mandar backups/relatórios. Começa igual ao DONO_OFICIAL
+// e é atualizado quando o WhatsApp responde qual JID é o correto pro número
+// (em conexões novas o WhatsApp pode devolver um LID em vez do número).
+let JID_DONO = DONO_OFICIAL;
+
+// Confere, a cada conexão, se o número do dono existe no WhatsApp e guarda o
+// JID que o servidor devolveu (pode ser um LID, dependendo da conta). Sem um
+// JID válido, o backup automático e os relatórios de erro não têm como
+// chegar — e o WhatsApp costuma responder só "bad-request" nesse caso.
+async function verificarNumeroDono(sock) {
+    try {
+        // onWhatsApp espera o número puro (sem @s.whatsapp.net) — passar o JID
+        // inteiro gera uma consulta inválida e volta vazio.
+        const numero = DONO_OFICIAL.replace(/@.*$/, '');
+        const consulta = await sock.onWhatsApp(numero);
+        const info = Array.isArray(consulta) ? consulta[0] : null;
+        if (!info || info.exists === false) {
+            console.error(`[SISTEMA] ⚠️ O número do dono (${DONO_OFICIAL}) NÃO foi encontrado no WhatsApp. Backup automático e relatórios de erro não conseguem ser entregues. Confirme se DONO_OFICIAL está certo e tem WhatsApp ativo.`);
+            return;
+        }
+        const jidResolvido = info.jid || info.lid || DONO_OFICIAL;
+        if (jidResolvido) JID_DONO = jidResolvido;
+        console.log(`[SISTEMA] Número do dono confirmado no WhatsApp (JID usado nos envios: ${JID_DONO}).`);
+    } catch (e) {
+        console.error('[SISTEMA] Não consegui verificar o número do dono no WhatsApp:', e && e.message ? e.message : e);
+    }
+}
+
 // ─── BACKUP AUTOMÁTICO DE SESSÃO (v2) ───
 // Em vez de depender só do WA_SESSION_DATA colado manualmente (que fica
 // desatualizado rápido, já que as credenciais mudam com frequência), o bot
 // manda uma cópia fresca pro privado do dono periodicamente — assim sempre
 // tem um backup recente à mão sem precisar ficar de olho no log.
-let ultimoBackupEnviado = 0;
 const INTERVALO_BACKUP_MS = 20 * 60 * 1000; // 20 minutos
+// O primeiro backup só sai 2 minutos depois do boot. Motivo: enviar mídia no
+// instante em que a conexão abre pode pegar a sessão de upload ainda não
+// pronta e o WhatsApp responde "bad-request" — e, no Baileys, uma falha do
+// "media conn" fica cacheada até a reconexão, derrubando TODO envio de mídia
+// (figurinha, áudio do !play, documentos) até reiniciar o bot.
+let ultimoBackupEnviado = Date.now() - INTERVALO_BACKUP_MS + 2 * 60 * 1000;
 let ultimoConteudoBackup = null; // v2: evita reenviar o mesmo backup quando nada mudou
 
 // ─── LIMITE DE TENTATIVAS DE PAREAMENTO (v2) ───
@@ -350,19 +383,40 @@ async function iniciarBot() {
                     if (base64String === ultimoConteudoBackup) {
                         console.log('[SISTEMA] Sessão sem mudança, backup pulado.');
                     } else {
+                        const enviarBackupSessao = () => botSocket.sendMessage(JID_DONO, {
+                            document: Buffer.from(base64String, 'utf-8'),
+                            fileName: `wa_session_data_${new Date().toISOString().slice(0, 16).replace(':', 'h')}.txt`,
+                            mimetype: 'text/plain',
+                            caption: USANDO_VOLUME_RAILWAY
+                                ? '🔐 Backup automático da sessão do WhatsApp (redundante — a sessão principal já vive no volume do Railway). Só use este arquivo se o volume for perdido: cole o conteúdo na variável WA_SESSION_DATA.'
+                                : '🔐 Backup automático da sessão do WhatsApp. Se o bot cair e não reconectar sozinho, cole o conteúdo desse arquivo na variável WA_SESSION_DATA do Railway.'
+                        });
                         try {
-                            await botSocket.sendMessage(DONO_OFICIAL, {
-                                document: Buffer.from(base64String, 'utf-8'),
-                                fileName: `wa_session_data_${new Date().toISOString().slice(0, 16).replace(':', 'h')}.txt`,
-                                mimetype: 'text/plain',
-                                caption: USANDO_VOLUME_RAILWAY
-                                    ? '🔐 Backup automático da sessão do WhatsApp (redundante — a sessão principal já vive no volume do Railway). Só use este arquivo se o volume for perdido: cole o conteúdo na variável WA_SESSION_DATA.'
-                                    : '🔐 Backup automático da sessão do WhatsApp. Se o bot cair e não reconectar sozinho, cole o conteúdo desse arquivo na variável WA_SESSION_DATA do Railway.'
-                            });
+                            await enviarBackupSessao();
                             ultimoConteudoBackup = base64String;
                             console.log('[SISTEMA] Backup de sessão enviado automaticamente pro privado do dono.');
                         } catch (e) {
-                            console.error('[SISTEMA] Falha ao enviar backup automático de sessão:', e.message);
+                            const detalhe = [
+                                e && e.message ? e.message : String(e),
+                                e && e.output && e.output.statusCode ? `status=${e.output.statusCode}` : '',
+                                e && e.data !== undefined ? `data=${JSON.stringify(e.data)}` : ''
+                            ].filter(Boolean).join(' | ');
+                            console.error('[SISTEMA] Falha ao enviar backup automático de sessão:', detalhe, '— tentando de novo em 5s.');
+                            // Uma segunda tentativa costuma resolver falhas passageiras
+                            // de mídia (bad-request transitório na conexão de upload).
+                            setTimeout(async () => {
+                                try {
+                                    await enviarBackupSessao();
+                                    ultimoConteudoBackup = base64String;
+                                    console.log('[SISTEMA] Backup de sessão enviado pro dono na segunda tentativa.');
+                                } catch (e2) {
+                                    const d2 = [
+                                        e2 && e2.message ? e2.message : String(e2),
+                                        e2 && e2.output && e2.output.statusCode ? `status=${e2.output.statusCode}` : ''
+                                    ].filter(Boolean).join(' | ');
+                                    console.error('[SISTEMA] Segunda tentativa de enviar o backup da sessão também falhou:', d2);
+                                }
+                            }, 5000);
                         }
                     }
                 }
@@ -468,6 +522,8 @@ async function iniciarBot() {
             console.log('🚀 [SUCESSO] Bot conectado 100% e operando sem falhas!');
             // Conexão aberta: libera o envio dos relatórios de erro (e dos que ficaram guardados).
             if (relatorioErros) relatorioErros.conectar(botSocket);
+            // Confere o número do dono e ajusta o JID dos envios automáticos.
+            verificarNumeroDono(botSocket);
         }
     });
 

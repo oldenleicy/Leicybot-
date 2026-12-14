@@ -112,15 +112,34 @@ try {
 // de boot logo abaixo avisa isso), mas !sticker simples, !play e !tomp3
 // continuam funcionando normalmente.
 let ffmpegPath = null;
-try {
-    execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' });
-    ffmpegPath = 'ffmpeg';
-} catch (e) {
+function localizarFfmpeg() {
+    // 1) ffmpeg do sistema no PATH (preferido: binário completo, com drawtext).
     try {
-        ffmpegPath = require('ffmpeg-static');
-    } catch (e2) {
-        ffmpegPath = 'ffmpeg'; // nada deu certo — deixa o erro aparecer na hora de rodar
+        execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' });
+        return 'ffmpeg';
+    } catch (_) { /* segue */ }
+    // 2) binário do ffmpeg-static, se o arquivo existir de verdade.
+    const candidatos = [];
+    try {
+        const estatico = require('ffmpeg-static');
+        if (estatico) candidatos.push(estatico);
+    } catch (_) { /* módulo pode não estar instalado */ }
+    // 3) caminhos comuns em containers Linux (Railway, Square Cloud, etc.).
+    candidatos.push('/usr/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/bin/ffmpeg', '/snap/bin/ffmpeg');
+    for (const caminho of candidatos) {
+        try {
+            if (caminho && fs.existsSync(caminho)) {
+                execFileSync(caminho, ['-version'], { stdio: 'ignore' });
+                return caminho;
+            }
+        } catch (_) { /* tenta o próximo */ }
     }
+    return null; // nenhum ffmpeg utilizável
+}
+ffmpegPath = localizarFfmpeg();
+const temFfmpeg = !!ffmpegPath;
+if (!temFfmpeg) {
+    console.error('[MIDIA] ⚠️ Nenhum ffmpeg utilizável encontrado — !attp, !s-, !brat, !meme e !tomp3 vão falhar. O !play ainda funciona baixando o áudio original (sem converter pra mp3).');
 }
 
 // ─── CONFIGURAÇÃO DAS FIGURINHAS ───
@@ -141,27 +160,32 @@ const FONT_PATH = path.join(__dirname, 'assets', 'font.ttf');
 // inicialização do bot. Assim, se um binário de ffmpeg incompleto for usado
 // no servidor, isso aparece claro no log em vez de gerar mensagens de erro
 // confusas (tipo "confirme o font.ttf") toda vez que alguém usar o comando.
-execFile(ffmpegPath, ['-hide_banner', '-filters'], (erro, stdout) => {
-    if (erro) {
-        console.error('[MIDIA] Não consegui checar os filtros do ffmpeg no boot:', erro.message);
-        return;
-    }
-    if (!/drawtext/i.test(stdout)) {
-        console.error('[MIDIA] ⚠️ O binário do ffmpeg em uso NÃO tem o filtro "drawtext" — !attp, !s-, !brat e !meme vão falhar até isso ser corrigido (binário do ffmpeg incompleto).');
-    }
-});
-execFile(ffmpegPath, ['-hide_banner', '-encoders'], (erro, stdout) => {
-    if (erro) return;
-    if (!/libvpx/i.test(stdout)) {
-        console.error('[MIDIA] ⚠️ O binário do ffmpeg em uso NÃO tem o encoder "libvpx" — !attp (figurinha animada com transparência) vai falhar até isso ser corrigido.');
-    }
-});
+if (temFfmpeg) {
+    execFile(ffmpegPath, ['-hide_banner', '-filters'], (erro, stdout) => {
+        if (erro) {
+            console.error('[MIDIA] Não consegui checar os filtros do ffmpeg no boot:', erro.message);
+            return;
+        }
+        if (!/drawtext/i.test(stdout)) {
+            console.error('[MIDIA] ⚠️ O binário do ffmpeg em uso NÃO tem o filtro "drawtext" — !attp, !s-, !brat e !meme vão falhar até isso ser corrigido (binário do ffmpeg incompleto).');
+        }
+    });
+    execFile(ffmpegPath, ['-hide_banner', '-encoders'], (erro, stdout) => {
+        if (erro) return;
+        if (!/libvpx/i.test(stdout)) {
+            console.error('[MIDIA] ⚠️ O binário do ffmpeg em uso NÃO tem o encoder "libvpx" — !attp (figurinha animada com transparência) vai falhar até isso ser corrigido.');
+        }
+    });
+}
 
 // Monta uma mensagem de erro mais útil pro usuário a partir do erro real do
 // ffmpeg, em vez de sempre culpar o font.ttf (que na maioria das falhas nem
 // é o problema).
 function mensagemErroFfmpeg(erro) {
     const texto = String(erro?.message || erro || '');
+    if (/ffmpeg não está instalado/i.test(texto)) {
+        return " O servidor está sem ffmpeg — avise o dono para instalar o ffmpeg no deploy.";
+    }
     if (/font/i.test(texto)) {
         return " Confirme que existe o arquivo modulos/assets/font.ttf no projeto.";
     }
@@ -208,6 +232,9 @@ function fontsizeProporcional(texto) {
 
 function rodarFfmpeg(argumentos) {
     return new Promise((resolve, reject) => {
+        if (!ffmpegPath) {
+            return reject(new Error('ffmpeg não está instalado neste servidor'));
+        }
         execFile(ffmpegPath, argumentos, (erro, stdout, stderr) => {
             if (erro) return reject(new Error(stderr || erro.message));
             resolve();
@@ -907,11 +934,18 @@ module.exports = async (sock, msg, comando, args) => {
                 output: modeloSaida,
                 noCheckCertificates: true,
                 preferFreeFormats: true,
-                ffmpegLocation: ffmpegPath,
                 noPlaylist: true,
                 matchFilter: 'duration < 600', // protege o servidor grátis: bloqueia vídeos > 10min
                 jsRuntimes: 'node'
             };
+            // Só aponta --ffmpeg-location quando temos um caminho REAL. Passar
+            // a string "ffmpeg" quando ela não existe faz o yt-dlp abortar com
+            // "ffmpeg-location ffmpeg does not exist" — mesmo que o áudio já
+            // tivesse sido baixado. Sem ffmpeg, o !play baixa o áudio original
+            // e envia sem converter (ver abaixo).
+            if (temFfmpeg && ffmpegPath !== 'ffmpeg') {
+                opcoesBase.ffmpegLocation = ffmpegPath;
+            }
 
             // Ordem das tentativas: YouTube normal → YouTube com clientes
             // alternativos → SoundCloud (só pro !play por nome; link colado
@@ -955,13 +989,20 @@ module.exports = async (sock, msg, comando, args) => {
                     try {
                         const opcoes = { ...opcoesBase, ...tentativa.extra };
                         if (comando === 'play') {
-                            // "bestaudio/best" aceita qualquer stream de áudio
-                            // disponível, em vez de exigir um formato específico.
-                            await youtubedl(tentativa.alvo, { ...opcoes, format: 'bestaudio/best', extractAudio: true, audioFormat: 'mp3', audioQuality: 5 });
+                            if (temFfmpeg) {
+                                // Com ffmpeg: converte pra mp3 (formato que toca
+                                // em qualquer aparelho).
+                                await youtubedl(tentativa.alvo, { ...opcoes, format: 'bestaudio/best', extractAudio: true, audioFormat: 'mp3', audioQuality: 5 });
+                            } else {
+                                // Sem ffmpeg: baixa o stream de áudio ORIGINAL
+                                // (m4a/ogg/opus/webm) e envia como veio. Não dá
+                                // pra converter, mas o WhatsApp toca m4a/ogg.
+                                await youtubedl(tentativa.alvo, { ...opcoes, format: 'bestaudio[ext=m4a]/bestaudio[ext=ogg]/bestaudio[ext=opus]/bestaudio[ext=webm]/bestaudio/best' });
+                            }
                         } else {
-                            // Pro vídeo: aceita qualquer container contanto que
-                            // caiba no limite de tamanho.
-                            await youtubedl(tentativa.alvo, { ...opcoes, format: 'best[filesize<50M]/best' });
+                            // Pro vídeo: prefere um MP4 que já vem com áudio e
+                            // vídeo juntos (não precisa de ffmpeg pra juntar).
+                            await youtubedl(tentativa.alvo, { ...opcoes, format: 'best[ext=mp4][filesize<50M]/best[ext=mp4]/best[filesize<50M]/best' });
                         }
                         const achado = encontrarArquivo();
                         if (achado) {
@@ -986,11 +1027,14 @@ module.exports = async (sock, msg, comando, args) => {
                     const todosErros = errosTentativas.join(' | ');
                     const bloqueioYoutube = /sign in|not a bot/i.test(todosErros);
                     const semBinario = /ENOENT|python3.*not found|No such file or directory|spawn .*yt-dlp/i.test(todosErros);
+                    const faltaFfmpeg = /ffmpeg not found|ffmpeg-location .* does not exist|Postprocessing: ffmpeg/i.test(todosErros);
                     let textoFalha;
                     if (bloqueioYoutube && comando === 'play' && !ehLink) {
                         textoFalha = "❌ O YouTube bloqueou o download neste servidor e o SoundCloud não achou essa música. Tenta outro nome ou cola o link de uma faixa do SoundCloud.";
                     } else if (bloqueioYoutube) {
                         textoFalha = "❌ O YouTube bloqueou esse download por suspeitar de automação. Tenta de novo daqui a pouco — se continuar acontecendo sempre, me avisa.";
+                    } else if (faltaFfmpeg) {
+                        textoFalha = "❌ O servidor não tem ffmpeg instalado e por isso não consegui converter o áudio. Avise o dono para instalar o ffmpeg no deploy.";
                     } else if (semBinario) {
                         textoFalha = "❌ O downloader (yt-dlp/python) não está disponível no servidor. Avise o dono para reinstalar as dependências (npm install) e confirmar python3/yt-dlp no deploy.";
                     } else {
@@ -1019,7 +1063,24 @@ module.exports = async (sock, msg, comando, args) => {
                 }
 
                 if (comando === 'play') {
-                    await sock.sendMessage(from, { audio: bufferMidia, mimetype: 'audio/mp4', fileName: `${busca}.mp3` }, { quoted: msg });
+                    // O mimetype tem que combinar com o arquivo real: com ffmpeg
+                    // é .mp3; sem ffmpeg pode ser m4a/ogg/opus/webm.
+                    const extAudio = path.extname(arquivoGerado).toLowerCase();
+                    const mimetypeAudio = ({
+                        '.mp3': 'audio/mpeg',
+                        '.m4a': 'audio/mp4',
+                        '.mp4': 'audio/mp4',
+                        '.aac': 'audio/aac',
+                        '.ogg': 'audio/ogg; codecs=opus',
+                        '.opus': 'audio/ogg; codecs=opus',
+                        '.webm': 'audio/webm',
+                        '.wav': 'audio/wav'
+                    })[extAudio] || 'audio/mp4';
+                    await sock.sendMessage(from, {
+                        audio: bufferMidia,
+                        mimetype: mimetypeAudio,
+                        fileName: `${busca}${extAudio || '.mp3'}`
+                    }, { quoted: msg });
                 } else {
                     await sock.sendMessage(from, { video: bufferMidia, caption: `🎬 ${busca}` }, { quoted: msg });
                 }
@@ -1054,10 +1115,10 @@ module.exports = async (sock, msg, comando, args) => {
                 fs.writeFileSync(entradaAudio, bufferOrigemAudio);
                 await rodarFfmpeg(['-y', '-i', entradaAudio, '-vn', '-acodec', 'libmp3lame', '-q:a', '2', saidaAudio]);
                 const bufferAudioFinal = fs.readFileSync(saidaAudio);
-                await sock.sendMessage(from, { audio: bufferAudioFinal, mimetype: 'audio/mp4', fileName: 'audio.mp3' }, { quoted: msg });
+                await sock.sendMessage(from, { audio: bufferAudioFinal, mimetype: 'audio/mpeg', fileName: 'audio.mp3' }, { quoted: msg });
             } catch (erro) {
                 console.error('[TOMP3] Erro:', erro.message || erro);
-                await sock.sendMessage(from, { text: "❌ Não consegui extrair áudio dessa mídia. Confirme que ela tem trilha sonora." }, { quoted: msg });
+                await sock.sendMessage(from, { text: `❌ Não consegui extrair áudio dessa mídia.${mensagemErroFfmpeg(erro)}` }, { quoted: msg });
             } finally {
                 if (fs.existsSync(entradaAudio)) fs.unlinkSync(entradaAudio);
                 if (fs.existsSync(saidaAudio)) fs.unlinkSync(saidaAudio);
@@ -1216,7 +1277,7 @@ module.exports = async (sock, msg, comando, args) => {
                     noCheckCertificates: true,
                     noWarnings: true,
                     preferFreeFormats: true,
-                    ffmpegLocation: ffmpegPath,
+                    ...(temFfmpeg && ffmpegPath !== 'ffmpeg' ? { ffmpegLocation: ffmpegPath } : {}),
                     noPlaylist: true,
                     matchFilter: 'duration < 600',
                     format: 'mp4[filesize<50M]/mp4'
