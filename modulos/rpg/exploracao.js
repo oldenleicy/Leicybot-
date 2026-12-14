@@ -192,6 +192,7 @@ async function cmdColetar(ctx, dados) {
     const ded = Progressao.registrarDedicacao(p, CFG.ded_base + regiao.tier, agora);
     p.stats.descobertas = (p.stats.descobertas || 0) + 1;
     p.exploracao_ativa = null;
+    ctx._eventoPresenca = 'exploracao_concluida';
     salvarDB(db);
 
     const linhas = Object.keys(ganhos).filter(id => ganhos[id] > 0).map(id => {

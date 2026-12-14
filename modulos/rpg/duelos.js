@@ -256,11 +256,30 @@ async function finalizar(s, { vencedor, motivo, resumo }) {
             const perdedor = vencedor === 'a' ? pb : pa;
             ganhador.stats.duelos_v = (ganhador.stats.duelos_v || 0) + 1;
             perdedor.stats.duelos_d = (perdedor.stats.duelos_d || 0) + 1;
+            try { if (s.ctx) s.ctx._eventoPresenca = 'duelo_fim'; } catch (e) {}
         }
         try { s.salvarDB(s.db); } catch (e) { console.error('[RPG] Erro ao salvar o duelo:', (e && e.message) || e); }
     }
 
     limpar(s);
+
+    // Gatilho NPC pós-duelo (melhor esforço)
+    try {
+        const Presenca = require('./presenca');
+        const Jogador = require('./jogador');
+        const ganhJid = vencedor ? s.jogadores[vencedor].jid : null;
+        if (ganhJid && s.db && s.db.usuarios && s.db.usuarios[ganhJid]) {
+            const p = Jogador.obterPersonagem(s.db.usuarios[ganhJid], s.universoId);
+            if (p) {
+                const ctxP = { personagem: p, universoId: s.universoId, from: s.grupo, sender: ganhJid, db: s.db };
+                Presenca.registrarAcao(ctxP, 'duelo_fim');
+                const msgNpc = await Presenca.tentarGatilho(ctxP, 'duelo_fim');
+                if (msgNpc) {
+                    try { await s.sock.sendMessage(s.grupo, { text: msgNpc }); } catch (e) {}
+                }
+            }
+        }
+    } catch (e) { /* gatilho não deve quebrar duelo */ }
 
     const cabecalho = vencedor
         ? `🏆 *${s.jogadores[vencedor].c.nome} vence o duelo!*\n_${motivo}_`
