@@ -14,6 +14,19 @@ const Presenca = require('./presenca');
 const SETE_DIAS = 7 * 24 * 60 * 60 * 1000;
 const TRES_DIAS = 3 * 24 * 60 * 60 * 1000;
 
+// Especialidades (atributos que recebem bônus de treino com o mentor)
+const ESPECIALIDADES = {
+    gojo:     { nome: 'Energia e percepção', attrs: ['energia', 'controle_energia', 'percepcao', 'encantamento'] },
+    nanami:   { nome: 'Técnica e controle',  attrs: ['controle_energia', 'intelecto', 'vontade', 'controle_corporal'] },
+    yaga:     { nome: 'Fundamentos',          attrs: ['energia', 'controle_energia', 'intelecto'] },
+    maki:     { nome: 'Corpo e armas',       attrs: ['forca', 'velocidade', 'agilidade', 'vigor', 'armas', 'controle_corporal'] },
+    kusakabe: { nome: 'Armas e agilidade',   attrs: ['armas', 'agilidade', 'velocidade', 'controle_corporal'] },
+    ieiri:    { nome: 'Energia reversa',     attrs: ['encantamento', 'controle_energia', 'vontade'] },
+    mei:      { nome: 'Percepção e tática',  attrs: ['percepcao', 'sensacao', 'intelecto', 'controle_energia'] },
+    'mei mei':{ nome: 'Percepção e tática',  attrs: ['percepcao', 'sensacao', 'intelecto', 'controle_energia'] },
+    utahime:  { nome: 'Suporte e energia',    attrs: ['energia', 'controle_energia', 'encantamento', 'vontade'] }
+};
+
 function semAcento(texto) {
     return String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 }
@@ -23,10 +36,33 @@ function nomeNpc(npcId) {
     return n ? n.nome : npcId;
 }
 
+function especialidadeDoMentor(npcId) {
+    const k = String(npcId || '').toLowerCase().trim();
+    return ESPECIALIDADES[k] || null;
+}
+
+function bonusTreinoMentor(personagem, atributo) {
+    try {
+        if (!personagem || !personagem.mentor) return null;
+        const esp = especialidadeDoMentor(personagem.mentor);
+        if (!esp || !Array.isArray(esp.attrs)) return null;
+        if (!esp.attrs.includes(atributo)) return null;
+        return { mentor: personagem.mentor, nome: nomeNpc(personagem.mentor), bonus: 0.15, especialidade: esp.nome };
+    } catch (e) { return null; }
+}
+
 function garantir(p) {
     Jogador.garantirNpc(p);
     if (p.mentor === undefined) p.mentor = null;
     return p;
+}
+
+function fmtCooldown(ms) {
+    if (!ms || ms <= 0) return 'agora';
+    const h = Math.ceil(ms / (60 * 60 * 1000));
+    if (h < 24) return `${h}h`;
+    const d = Math.ceil(h / 24);
+    return `${d}d`;
 }
 
 function statusMentor(ctx) {
@@ -35,7 +71,16 @@ function statusMentor(ctx) {
     const convite = Presenca.conviteAtivo(p);
     const mentorNome = p.mentor ? nomeNpc(p.mentor) : 'nenhum';
     let t = `🎓 *Mentoria (Jujutsu)*\n\n`;
-    t += `• Mentor atual: *${mentorNome}*\n`;
+    t += `• Mentor atual: *${mentorNome}*`;
+    if (p.mentor) {
+        const esp = especialidadeDoMentor(p.mentor);
+        if (esp) t += ` (${esp.nome})`;
+    }
+    t += `\n`;
+    if (p.mentor) {
+        const cd = p.npc && p.npc.cooldowns && Number(p.npc.cooldowns._troca_mentor || 0);
+        if (cd > Date.now()) t += `• Troca de mentor liberada em: ${fmtCooldown(cd - Date.now())}\n`;
+    }
     if (convite) {
         t += `• Convite pendente: *${nomeNpc(convite.npcId)}* (${Presenca.motivoTexto(convite.motivo)})\n`;
         t += `  Compatibilidade: ${convite.compat}/100\n`;
@@ -44,6 +89,17 @@ function statusMentor(ctx) {
     } else {
         t += `• Convite pendente: nenhum\n`;
     }
+    t += `\n*Mentores disponíveis:*\n`;
+    const ids = ['gojo','nanami','yaga','maki','kusakabe','ieiri','mei mei','utahime'];
+    ids.forEach(id => {
+        const esp = especialidadeDoMentor(id);
+        if (!esp) return;
+        const cdNeg = Presenca.cooldownAtivo(p, id, 'negativa_ate');
+        const cdRec = Presenca.cooldownAtivo(p, id, 'recusa_ate');
+        const marca = p.mentor === id ? ' ✅' : '';
+        const bloqueio = cdNeg ? ' (negativa: cooldown)' : (cdRec ? ' (recusou: cooldown)' : '');
+        t += `• ${nomeNpc(id)} — ${esp.nome}${marca}${bloqueio}\n`;
+    });
     t += `\n➔ *!rpg mentor [npc]* — pedir mentoria (ex: *!rpg mentor nanami*)`;
     return responder(t);
 }
@@ -70,7 +126,7 @@ async function aceitar(ctx) {
     p.mentor = convite.npcId;
     Presenca.limparConvite(p);
     salvarDB(db);
-    return responder(`✅ Você aceitou o convite. *${nomeNpc(p.mentor)}* agora é seu mentor!\n\nEle pode te orientar em treino e missões (bônus de mentoria serão aplicados conforme você evolui).`);
+    return responder(`✅ Você aceitou o convite. *${nomeNpc(p.mentor)}* agora é seu mentor!\n\nEle dá bônus de treino nos atributos da especialidade dele.`);
 }
 
 async function recusar(ctx) {
@@ -151,4 +207,4 @@ async function executar(ctx, sub, args = []) {
     return pedirMentoria(ctx, args[0]);
 }
 
-module.exports = { executar };
+module.exports = { executar, bonusTreinoMentor, especialidadeDoMentor, ESPECIALIDADES };
