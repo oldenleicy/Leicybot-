@@ -34,6 +34,7 @@ const SUBCOMANDOS = {
     caminho:    { arquivo: 'progressao', personagem: true,  uso: 'caminho',            desc: 'Escolher o seu caminho no universo.' },
     treinar:    { arquivo: 'progressao', personagem: true,  uso: 'treinar',            desc: 'Treinar para ganhar dedicação.' },
     atributos:  { arquivo: 'textos',     personagem: true,  uso: 'atributos [nome]',   desc: 'Seus atributos, limites e o que falta para subir.' },
+    habilidades:{ arquivo: 'habilidades', personagem: false, uso: 'habilidades [especialização|todas]', desc: 'Golpes de duelo, nível de cada um e como evoluir.' },
     avancar:    { arquivo: 'progressao', personagem: true,  uso: 'avancar',            desc: 'Tentar subir de patamar.' },
     explorar:   { arquivo: 'exploracao', personagem: true,  uso: 'explorar [região]',  desc: 'Explorar atrás de ingredientes e recursos.' },
     coletar:    { arquivo: 'exploracao', personagem: true,  uso: 'coletar',            desc: 'Recolher o que a exploração rendeu.' },
@@ -59,7 +60,7 @@ const SUBCOMANDOS = {
 };
 
 // Apelidos aceitos (já sem acento, minúsculos).
-const ALIASES = { ficha: 'perfil', ranking: 'rank', mochila: 'inventario', inv: 'inventario', a: 'acao', treino: 'treinar', atributo: 'atributos', attr: 'atributos' };
+const ALIASES = { ficha: 'perfil', ranking: 'rank', mochila: 'inventario', inv: 'inventario', a: 'acao', treino: 'treinar', atributo: 'atributos', attr: 'atributos', habilidade: 'habilidades', tecnicas: 'habilidades', golpes: 'habilidades', poderes: 'habilidades' };
 
 // ── Utilidades ──────────────────────────────────────────────────
 
@@ -143,7 +144,7 @@ function textoMenu() {
     ];
     if (linhasSub.length) secoes.push({ emoji: '🎮', nome: 'COMANDOS', itens: linhasSub });
     secoes.push({ emoji: '📖', nome: 'GUIAS', itens: [
-        '*!ajuda rpg* · *!ajuda universo* · *!ajuda duelorpg*'
+        '*!ajuda rpg* · *!ajuda universo* · *!ajuda duelorpg* · *!ajuda tecnicas*'
     ]});
 
     return Estilo.menu({
