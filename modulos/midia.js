@@ -487,8 +487,9 @@ async function baixarMidiaDaMensagem(msg) {
                         msg.message?.extendedTextMessage?.contextInfo?.quotedMessage?.imageMessage ||
                         msg.message?.extendedTextMessage?.contextInfo?.quotedMessage?.videoMessage;
 
-    if (tipoMsg === 'video' && midiaObjeto.seconds > 10) {
-        return { tipoMsg, erroLimite: true };
+    const segundos = Number(midiaObjeto?.seconds) || 0;
+    if (tipoMsg === 'video' && segundos > 15) {
+        return { tipoMsg, erroLimite: true, segundos };
     }
 
     const streamMidia = await downloadContentFromMessage(midiaObjeto, tipoMsg === 'imagem' ? 'image' : 'video');
@@ -496,7 +497,7 @@ async function baixarMidiaDaMensagem(msg) {
     for await (const pedaco of streamMidia) {
         bufferCompleto = Buffer.concat([bufferCompleto, pedaco]);
     }
-    return { tipoMsg, buffer: bufferCompleto };
+    return { tipoMsg, buffer: bufferCompleto, segundos };
 }
 
 async function baixarFigurinhaRespondida(msg) {
@@ -545,13 +546,13 @@ async function criarFigurinha(sock, msg, from, legenda) {
         return sock.sendMessage(from, { text: "❌ O recurso de figurinhas está temporariamente indisponível (biblioteca não carregou no servidor)." }, { quoted: msg });
     }
 
-    const { tipoMsg, buffer, erroLimite } = await baixarMidiaDaMensagem(msg);
+    const { tipoMsg, buffer, erroLimite, segundos } = await baixarMidiaDaMensagem(msg);
 
     if (!tipoMsg) {
         return sock.sendMessage(from, { text: "❌ Você precisa responder a uma imagem ou vídeo curto com o comando *!sticker*!" }, { quoted: msg });
     }
     if (erroLimite) {
-        return sock.sendMessage(from, { text: "⚠️ O vídeo pode ter no máximo 10 segundos para virar figurinha animada." }, { quoted: msg });
+        return sock.sendMessage(from, { text: "⚠️ O vídeo pode ter no máximo 15 segundos para virar figurinha animada. (Tento manter a maior duração possível dentro do limite de 500KB do WhatsApp.)" }, { quoted: msg });
     }
 
     await sock.sendMessage(from, { text: "⏳ Processando sua figurinha..." }, { quoted: msg });
@@ -603,7 +604,8 @@ async function criarFigurinha(sock, msg, from, legenda) {
                 rodarFfmpeg,
                 pasta: __dirname,
                 pack: STICKER_PACK,
-                autor: STICKER_AUTOR
+                autor: STICKER_AUTOR,
+                duracaoOrigem: segundos || null
             });
             if (!resultado.coube) {
                 const resumo = resultado.tentativas
@@ -662,12 +664,13 @@ function avisoRecursoIndisponivel(sock, from, msg) {
 }
 
 // Mídia (vídeo/imagem/figurinha) → WebP. Mesmo caminho do !s, sem legenda.
-async function gerarWebpDaMidia(tipo, buffer) {
+async function gerarWebpDaMidia(tipo, buffer, segundosOrigem = null) {
     if (tipo === 'figurinha') return { coube: true, buffer, degrau: null };
     if (tipo === 'video') {
         return gerarFigurinhaDeVideo({
             Sticker, StickerTypes, bufferVideo: buffer, filtroExtra: null,
-            rodarFfmpeg, pasta: __dirname, pack: STICKER_PACK, autor: STICKER_AUTOR
+            rodarFfmpeg, pasta: __dirname, pack: STICKER_PACK, autor: STICKER_AUTOR,
+            duracaoOrigem: segundosOrigem
         });
     }
     const sticker = new Sticker(buffer, {
@@ -715,7 +718,7 @@ async function criarFigurinhaComSomProprio(sock, msg, from) {
     const indisponivel = avisoRecursoIndisponivel(sock, from, msg);
     if (indisponivel) return indisponivel;
 
-    const { tipoMsg, buffer, erroLimite } = await baixarMidiaDaMensagem(msg);
+    const { tipoMsg, buffer, erroLimite, segundos } = await baixarMidiaDaMensagem(msg);
     if (!tipoMsg) {
         return sock.sendMessage(from, { text: "❌ Responda a um *vídeo* com *!s/* (ou envie o vídeo com essa legenda). O som vem do próprio vídeo. Para usar outro áudio, é *!s+*." }, { quoted: msg });
     }
@@ -723,12 +726,12 @@ async function criarFigurinhaComSomProprio(sock, msg, from) {
         return sock.sendMessage(from, { text: "❌ Imagem não tem áudio. Use *!s+* para escolher o áudio que vai na figurinha." }, { quoted: msg });
     }
     if (erroLimite) {
-        return sock.sendMessage(from, { text: "⚠️ O vídeo pode ter no máximo 10 segundos para virar figurinha animada." }, { quoted: msg });
+        return sock.sendMessage(from, { text: "⚠️ O vídeo pode ter no máximo 15 segundos para virar figurinha animada. (Tento manter a maior duração possível dentro do limite de 500KB do WhatsApp.)" }, { quoted: msg });
     }
 
     await sock.sendMessage(from, { text: "⏳ Processando sua figurinha com som..." }, { quoted: msg });
     try {
-        const resultado = await gerarWebpDaMidia('video', buffer);
+        const resultado = await gerarWebpDaMidia('video', buffer, segundos);
         if (!resultado.coube) return avisarVideoPesado(sock, from, msg, resultado);
 
         // O áudio é cortado com a duração REAL da figurinha, pra ficarem sincronizados.
@@ -758,14 +761,15 @@ async function iniciarFigurinhaComSomSeparado(sock, msg, from, busca) {
         return sock.sendMessage(from, { text: "❌ Responda a um *vídeo, imagem ou figurinha* com *!s+*. O áudio você manda logo depois." }, { quoted: msg });
     }
 
-    let tipo = null, buffer = null;
+    let tipo = null, buffer = null, segundosOrigem = null;
     const midia = await baixarMidiaDaMensagem(msg);
     if (midia.tipoMsg) {
         if (midia.erroLimite) {
-            return sock.sendMessage(from, { text: "⚠️ O vídeo pode ter no máximo 10 segundos para virar figurinha animada." }, { quoted: msg });
+            return sock.sendMessage(from, { text: "⚠️ O vídeo pode ter no máximo 15 segundos para virar figurinha animada. (Tento manter a maior duração possível dentro do limite de tamanho do WhatsApp.)" }, { quoted: msg });
         }
         tipo = midia.tipoMsg;
         buffer = midia.buffer;
+        segundosOrigem = midia.segundos || null;
     } else {
         const figurinha = await baixarFigurinhaRespondida(msg);
         if (figurinha) {
@@ -781,8 +785,8 @@ async function iniciarFigurinhaComSomSeparado(sock, msg, from, busca) {
         return sock.sendMessage(from, { text: "❌ Responda a um *vídeo, imagem ou figurinha* com *!s+* (ou envie o vídeo/imagem com essa legenda). Depois é só mandar o áudio." }, { quoted: msg });
     }
 
-    somFigurinha.registrarPendencia(from, usuario, { tipo, buffer, msgOrigem: msg });
-    await sock.sendMessage(from, { text: "🔊 Agora me envie o *áudio* (ou uma nota de voz) de até 10 segundos que vai dentro da figurinha. Estou esperando por 2 minutos.\nSe a figurinha for animada, o som começa junto com a imagem e é ajustado à duração dela, pra ficarem sincronizados.\nPara desistir: *!s+ cancelar*" }, { quoted: msg });
+    somFigurinha.registrarPendencia(from, usuario, { tipo, buffer, segundosOrigem, msgOrigem: msg });
+    await sock.sendMessage(from, { text: "🔊 Agora me envie o *áudio* (ou uma nota de voz) de até 10 segundos que vai dentro da figurinha. Estou esperando por 2 minutos.\nSe a figurinha for animada, o som é ajustado à duração real da figurinha (até 15s de vídeo, conforme o limite de tamanho do WhatsApp), pra ficarem sincronizados.\nPara desistir: *!s+ cancelar*" }, { quoted: msg });
 }
 
 // !s+ — passo 2: chamado pelo comandos.js quando chega uma mensagem de áudio.
@@ -810,7 +814,7 @@ async function tratarAudioPendente(sock, msg) {
             bufferAudio = Buffer.concat([bufferAudio, pedaco]);
         }
 
-        const resultado = await gerarWebpDaMidia(pendencia.tipo, pendencia.buffer);
+        const resultado = await gerarWebpDaMidia(pendencia.tipo, pendencia.buffer, pendencia.segundosOrigem || null);
         if (!resultado.coube) {
             await avisarVideoPesado(sock, from, msgCitar, resultado);
             return true;

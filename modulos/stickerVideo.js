@@ -14,13 +14,21 @@ const path = require('path');
 // Limite real: 500 KB. Deixamos uma margem pra não ficar no fio da navalha.
 const LIMITE_BYTES = 490 * 1024;
 
-// Do mais bonito pro mais leve. Cada degrau reduz os quadros por segundo, a
-// duração máxima e a qualidade da figurinha.
+// Do mais bonito pro mais leve. Priorizamos preservar a DURAÇÃO (até o limite
+// pedido) antes de cortar tempo, reduzindo primeiro fps/qualidade. Só corta
+// segundos como último recurso — isso deixa a figurinha mais "precisa" e
+// mais próxima do tamanho real do vídeo.
 const DEGRAUS = [
-    { fps: 15, segundos: 8, qualidade: 50 },
-    { fps: 12, segundos: 6, qualidade: 40 },
-    { fps: 10, segundos: 5, qualidade: 30 },
-    { fps: 8, segundos: 4, qualidade: 20 }
+    { fps: 15, segundos: 10, qualidade: 55 },
+    { fps: 15, segundos: 10, qualidade: 45 },
+    { fps: 12, segundos: 10, qualidade: 45 },
+    { fps: 12, segundos: 10, qualidade: 35 },
+    { fps: 10, segundos: 10, qualidade: 35 },
+    { fps: 10, segundos: 8,  qualidade: 35 },
+    { fps: 8,  segundos: 8,  qualidade: 30 },
+    { fps: 8,  segundos: 6,  qualidade: 28 },
+    { fps: 7,  segundos: 6,  qualidade: 22 },
+    { fps: 6,  segundos: 5,  qualidade: 20 }
 ];
 
 /**
@@ -34,6 +42,8 @@ const DEGRAUS = [
  * @param {string}   p.pasta          pasta pros arquivos temporários
  * @param {string}   p.pack           nome do pacote da figurinha
  * @param {string}   p.autor          autor da figurinha
+ * @param {number}   [p.duracaoOrigem] duração real do vídeo de origem (segundos), se conhecida.
+ *                                    Usada para não "inflar" o corte além do necessário (mais preciso).
  * @returns {Promise<{coube: boolean, buffer: Buffer|null, tentativas: Array, degrau: object|null}>}
  *   `tentativas` lista { fps, segundos, qualidade, bytes } de cada degrau tentado.
  *   `degrau` é o degrau que coube ({ fps, segundos, qualidade }) ou null se nenhum
@@ -43,7 +53,7 @@ const DEGRAUS = [
  */
 async function gerarFigurinhaDeVideo({
     Sticker, StickerTypes, bufferVideo, filtroExtra = null, rodarFfmpeg, pasta, pack, autor,
-    degraus = DEGRAUS, limiteBytes = LIMITE_BYTES
+    degraus = DEGRAUS, limiteBytes = LIMITE_BYTES, duracaoOrigem = null
 }) {
     const sufixo = `${Date.now()}_${Math.random().toString(36).slice(2)}`;
     const entrada = path.join(pasta, `stickervid_in_${sufixo}.mp4`);
@@ -54,7 +64,14 @@ async function gerarFigurinhaDeVideo({
         fs.writeFileSync(entrada, bufferVideo);
 
         for (const degrau of degraus) {
-            const saida = path.join(pasta, `stickervid_out_${sufixo}_${degrau.fps}fps.mp4`);
+            const duracaoAlvo = (Number.isFinite(duracaoOrigem) && duracaoOrigem > 0)
+                ? Math.min(degrau.segundos, duracaoOrigem)
+                : degrau.segundos;
+            // evita repetir degraus equivalentes (quando a origem é menor que o corte)
+            const chave = `${duracaoAlvo}|${degrau.fps}|${degrau.qualidade}`;
+            if (tentativas.some(t => t._chave === chave)) continue;
+
+            const saida = path.join(pasta, `stickervid_out_${sufixo}_${degrau.fps}fps_${duracaoAlvo}s.mp4`);
             temporarios.push(saida);
 
             // Quadrado 512x512 (preenche e corta o excesso, como o
@@ -65,7 +82,7 @@ async function gerarFigurinhaDeVideo({
                 + (filtroExtra ? `,${filtroExtra}` : '');
             await rodarFfmpeg([
                 '-y', '-i', entrada,
-                '-t', String(degrau.segundos),
+                '-t', String(duracaoAlvo),
                 '-an', // WebP não carrega áudio; o som (!s/ e !s+) vai à parte (modulos/somFigurinha.js)
                 '-vf', filtro,
                 saida
@@ -78,14 +95,16 @@ async function gerarFigurinhaDeVideo({
                 quality: degrau.qualidade
             });
             const bufferFigurinha = await sticker.toBuffer();
-            tentativas.push({ ...degrau, bytes: bufferFigurinha.length });
+            tentativas.push({ fps: degrau.fps, segundos: duracaoAlvo, qualidade: degrau.qualidade, bytes: bufferFigurinha.length, _chave: chave });
 
             if (bufferFigurinha.length <= limiteBytes) {
-                return { coube: true, buffer: bufferFigurinha, tentativas, degrau };
+                const tentativasLimpas = tentativas.map(({ _chave, ...rest }) => rest);
+                return { coube: true, buffer: bufferFigurinha, tentativas: tentativasLimpas, degrau: { fps: degrau.fps, segundos: duracaoAlvo, qualidade: degrau.qualidade } };
             }
         }
 
-        return { coube: false, buffer: null, tentativas, degrau: null };
+        const tentativasLimpas = tentativas.map(({ _chave, ...rest }) => rest);
+        return { coube: false, buffer: null, tentativas: tentativasLimpas, degrau: null };
     } finally {
         for (const arquivo of temporarios) {
             try { if (fs.existsSync(arquivo)) fs.unlinkSync(arquivo); } catch (_) { /* segue */ }

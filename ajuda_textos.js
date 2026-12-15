@@ -21,7 +21,7 @@ module.exports = {
 ∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼
 💧 *O que é?* Figurinha COM SOM usando o áudio do próprio vídeo (o WhatsApp agora aceita figurinhas que tocam som).
 🌊 *Como usar:* Responda a um vídeo curto digitando \`!s/\` (ou envie o vídeo já com essa legenda). O som do vídeo vai junto, dentro da figurinha, alinhado com a imagem (começa e termina junto com ela).
-🚨 *Regras:* O vídeo pode ter até *10 segundos*. Se ele não tiver áudio, ou for só silêncio, o bot manda a figurinha normal e avisa. Para usar uma *imagem* ou escolher *outro áudio*, use \`!s+\`.
+🚨 *Regras:* O vídeo pode ter até *15 segundos* (aceitos). O bot tenta preservar a maior duração possível (até ~10s) dentro do limite de 500KB do WhatsApp. Se ele não tiver áudio, ou for só silêncio, o bot manda a figurinha normal e avisa. Para usar uma *imagem* ou escolher *outro áudio*, use \`!s+\`.
 ℹ️ *Bom saber:* O WhatsApp está liberando esse recurso aos poucos — quem ainda não atualizou pode não conseguir ouvir o som.`;
 
         const guiaSomSeparado = `∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼
@@ -33,8 +33,8 @@ module.exports = {
 ➔ 2️⃣ O bot pede o áudio. Mande um áudio ou nota de voz de até 10 segundos.
 ➔ 3️⃣ Pronto! Ele junta tudo numa figurinha com som.
 ⏳ *Atenção:* Você tem *2 minutos* para mandar o áudio, e só o áudio de quem pediu conta. Para desistir: \`!s+ cancelar\`.
-🎯 *Sincronia:* Em figurinha animada o som começa junto com a imagem e é ajustado à duração dela — se o áudio for maior, é cortado; se for menor, termina em silêncio. Em figurinha de imagem parada o áudio vai inteiro (até 10 s).
-🚨 *Limites:* O áudio vai até 10 segundos e o vídeo pode ter até 10 segundos (mesma regra do \`!s\`). Em grupos com o \`!antimidia\` ligado o áudio é apagado, então o comando não funciona lá.
+🎯 *Sincronia:* Em figurinha animada o som começa junto com a imagem e é ajustado à duração real dela — se o áudio for maior, é cortado; se for menor, termina em silêncio. Em figurinha de imagem parada o áudio vai inteiro (até 10 s).
+🚨 *Limites:* O áudio vai até 10 segundos e o vídeo pode ter até 15 segundos (o bot tenta manter a maior duração possível dentro do limite de 500KB do WhatsApp). Em grupos com o \`!antimidia\` ligado o áudio é apagado, então o comando não funciona lá.
 ℹ️ *Bom saber:* O WhatsApp está liberando esse recurso aos poucos — quem ainda não atualizou pode não conseguir ouvir o som.`;
 
         // Guias do modo RPG: o conteúdo vive em modulos/rpg/textos.js. Carregado só aqui,
@@ -448,7 +448,7 @@ module.exports = {
 ∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼
 💧 *O que é?* A fábrica oficial de figurinhas do grupo (atalho: \`!s\`).
 🌊 *Como funciona?* Envie uma imagem ou um vídeo curto, ou responda/marque uma mídia digitando \`!sticker\`.
-🚨 *TRAVA DE SEGURANÇA DO RAILWAY:* Para evitar lentidão e não derrubar o processador do bot, os vídeos enviados para figurinhas animadas possuem um limite rígido de **até 10 segundos**. Vídeos maiores que isso serão rejeitados automaticamente!
+🚨 *LIMITE:* Vídeos de até *15 segundos* são aceitos. O bot tenta preservar a maior duração possível (até ~10s) dentro do limite de 500KB do WhatsApp, reduzindo fps/qualidade antes de cortar tempo.
 🔊 *Quer som na figurinha?* Use \`!s/\` (áudio do próprio vídeo) ou \`!s+\` (você escolhe o áudio). Veja \`!ajuda s/\` e \`!ajuda s+\`.`,
 
             s: `∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼
