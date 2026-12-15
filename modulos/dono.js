@@ -1,6 +1,7 @@
 const criarUsuarioPadrao = require('./usuarioPadrao');
 const { resolverIdentidade, obterAlvo } = require('./jidUtils');
 const { downloadMediaMessage } = require('@whiskeysockets/baileys');
+const Estilo = require('../estilo');
 
 // Detecta se a mensagem usou @menção explícita (em vez de responder/reply).
 // Precisamos saber disso pra parsear corretamente args.slice(1) vs args:
@@ -95,8 +96,45 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
 
     switch (comando) {
         case 'menudono': {
-            const textoMenuDono = `░▒▓█████████████████████████████████████▓▒░\n👑  𝗣𝗔𝗜𝗡𝗘𝗟 𝗦𝗨𝗣𝗥𝗘𝗠𝗢 𝗗𝗢 𝗗𝗘𝗦𝗘𝗡𝗩𝗢𝗟𝗩𝗘𝗗𝗢𝗥  👑\n░▒▓█████████████████████████████████████▓▒░\n\n⚙️ Olá Chefe *Olden*! Aqui estão as ferramentas de controle absoluto do Leicybot:\n\n💻 *⚙️ SISTEMA & MANUTENÇÃO:*\n🔹 *!manutencao on/off* ➔ Ativa ou desativa o modo manutenção global.\n🔹 *!desativarcmd [nome]* ➔ Banir um comando específico do bot.\n🔹 *!ativarcmd [nome]* ➔ Reativar um comando removido.\n🔹 *!reiniciar* ➔ Reiniciar buffers e contêineres do Railway.\n🔹 *!desligar / !ligar* ➔ Pausa ou retoma o processamento de comandos.\n🔹 *!ping* ➔ Uptime, RAM e carga do servidor.\n🔹 *!backup* ➔ Envia o database.json atual no seu privado.\n🔹 *!zipbot* ➔ Envia o zip completo do bot (código + database.json) no seu privado.\n🔹 *!listagrupos* ➔ Lista os grupos onde estou presente.\n🔹 *!estatisticas* ➔ Números gerais do bot.\n🔹 *!migrarv2* ➔ Rodar 1x só, depois de atualizar pra v2 (reset de golds + migração de títulos).\n\n🌟 *👑 CONTROLE DE TÍTULOS E PERMISSÕES DE ELITE:*\n🔹 *!criartitulo [nome]* ➔ Registra um novo título no sistema do bot.\n🔹 *!dartitulo [@membro ou responda] [nome]* ➔ Concede um título (com anúncio se for especial).\n🔹 *!addcelestial [@membro ou responda]* ➔ Atalho para dar o título especial Celestial direto.\n🔹 *!removoertitulo [@membro ou responda] [nome]* ➔ Retira um título de um usuário.\n🔹 *!concederpermissao [@membro ou responda] [cmd]* ➔ Dá acesso a comandos ADM para não-adms (só no grupo atual).\n🔹 *!removerpermissao [@membro ou responda] [cmd]* ➔ Revoga um acesso concedido antes.\n\n💰 *🪙 CONTROLE ECONÔMICO:*\n🔹 *!addgold [@membro/número/responda] [quantia]* ➔ Injetar saldo na conta de alguém.\n🔹 *!remgold [@membro ou responda] [quantia]* ➔ Aplicar multa e reter dinheiro.\n🔹 *!limpardb* ➔ Reset geral de todas as carteiras de Moedas.\n🔹 *!zerar universo [1|2|3]* ➔ Apaga todo o conteúdo do universo (grupos e personagens)\n🔹 *!apagar universo [1|2|3] [nome]* ➔ Apaga o personagem [nome] do universo [1|2|3]\n\n🎨 *🖼️ ESTÉTICA INTERNA:*\n🔹 *!setfoto [URL]* ou responda uma imagem com *!setfoto* ➔ Modificar a imagem oficial do menu principal.\n🔹 *!nomebot [texto]* ➔ Mudar a alcunha do bot.\n🔹 *!transmitir [texto]* ➔ Envia um aviso para todos os grupos conhecidos.\n░▒▓█████████████████████████████████████▓▒░`;
-            await sock.sendMessage(from, { text: textoMenuDono }, { quoted: msg });
+            const textoMenuDono = Estilo.menu({
+                emoji: '👑',
+                titulo: 'Dono',
+                subtitulo: 'olá, chefe Olden — controle absoluto',
+                secoes: [
+                    { emoji: '💻', nome: 'SISTEMA', itens: [
+                        '*!manutencao on/off* — ativa ou desativa o modo manutenção global',
+                        '*!desativarcmd [nome]* / *!ativarcmd [nome]* — bane ou reativa um comando',
+                        '*!reiniciar* — reinicia buffers e contêineres do Railway',
+                        '*!desligar* / *!ligar* — pausa ou retoma o processamento',
+                        '*!ping* — uptime, RAM e carga do servidor',
+                        '*!backup* — envia o database.json no seu privado',
+                        '*!zipbot* — envia o zip completo do bot no seu privado',
+                        '*!listagrupos* — lista os grupos onde estou presente',
+                        '*!estatisticas* — números gerais do bot',
+                        '*!migrarv2* — migração única da v2 (golds + títulos)'
+                    ]},
+                    { emoji: '👑', nome: 'ELITE', itens: [
+                        '*!criartitulo [nome]* — registra um novo título',
+                        '*!dartitulo [@membro] [nome]* — concede um título (com anúncio se especial)',
+                        '*!addcelestial [@membro]* — atalho para dar o título Celestial',
+                        '*!removoertitulo [@membro] [nome]* — retira um título',
+                        '*!concederpermissao [@membro] [cmd]* — libera comando ADM só no grupo atual',
+                        '*!removerpermissao [@membro] [cmd]* — revoga o acesso concedido'
+                    ]},
+                    { emoji: '🪙', nome: 'ECONOMIA', itens: [
+                        '*!addgold [@membro] [quantia]* — injeta saldo na conta de alguém',
+                        '*!remgold [@membro] [quantia]* — aplica multa e retém dinheiro',
+                        '*!limpardb* — reset geral de todas as carteiras',
+                        '*!zerar universo [1|2|3]* — apaga todo o conteúdo do universo',
+                        '*!apagar universo [1|2|3] [nome]* — apaga o personagem do universo'
+                    ]},
+                    { emoji: '🎨', nome: 'ESTETICA', itens: [
+                        '*!setfoto [URL]* ou responda uma imagem — troca a foto do menu',
+                        '*!nomebot [texto]* — muda a alcunha do bot',
+                        '*!transmitir [texto]* — envia um aviso para todos os grupos'
+                    ]}
+                ]
+            });            await sock.sendMessage(from, { text: textoMenuDono }, { quoted: msg });
             break;
         }
 

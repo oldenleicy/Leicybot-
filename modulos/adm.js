@@ -1,6 +1,7 @@
 const criarUsuarioPadrao = require('./usuarioPadrao');
 const { resolverIdentidade, participanteBruto, obterAlvo, temMencaoExplicita, obterMensagensRecentes, limparMensagensRecentes } = require('./jidUtils');
 const { enviarComMidiaOpcional } = require('./midiaOpcional');
+const Estilo = require('../estilo');
 
 // v2 (Entrega 4): devolve (criando se preciso) o sub-objeto de moderação do
 // usuário PARA ESTE GRUPO especificamente — mesmo helper usado no
@@ -89,8 +90,50 @@ module.exports = async (sock, msg, comando, args, db, salvarDB, possuiPermissaoC
 
     switch (comando) {
         case 'menuadm': {
-            const menuAdmTxt = `░▒▓█████████████████████████████████████▓▒░\n▓██      🛡️  𝗟𝗘𝗜𝗖𝗬𝗕𝗢𝗧 - 𝗠𝗢𝗗𝗘𝗥𝗔𝗖𝗔𝗢  🛡️      ██▓\n░▒▓█████████████████████████████████████▓▒░\n 🌊 Ferramentas de contenção e segurança activa.\n\n ➔ *!menuadm* ➔ Exibe este menu.\n ➔ *!adv [@user ou responda]* ➔ Adiciona 1 advertência (3 em 2 semanas = Ban Automático).\n ➔ *!ban / !kick [@user ou responda]* - Remove um infrator.\n ➔ *!promover / !rebaixar [@user ou responda]* - ADM on/off.\n ➔ *!antilink / !antilink2 [on/off]* - Apaga ou bane por link.\n ➔ *!antimidia [on/off]* - Bloqueia imagem/vídeo/áudio/figurinha.\n ➔ *!antipalavra add/rem/list [palavra]* - Lista negra de palavras.\n ➔ *!antiflood [msgs] [seg]* - Limita mensagens por intervalo (ou "off").\n ➔ *!modolento [seg]* - 1 mensagem a cada X segundos (ou "off").\n ➔ *!mutar [@user ou responda] [min]* - Silencia temporariamente.\n ➔ *!fechar [seg]* - Fecha o chat por um tempo (reabre sozinho).\n ➔ *!grupo [abrir/fechar]* - Fecha/abre sem prazo definido.\n ➔ *!bloquearcmd [comando]* - Bloqueia um comando só neste grupo.\n ➔ *!inativos [dias]* - Lista (ou remove, com confirmação) quem sumiu.\n ➔ *!limparmsg [@user ou responda]* - Apaga mensagens recentes de alguém.\n ➔ *!config* - Mostra as configurações atuais do grupo.\n ➔ *!fakes [on/off]* - Expulsa números gringos (+ de 1 DDI).\n ➔ *!limpar* - Limpa o histórico de exibição do chat.\n ➔ *!marcar [texto]* - Menciona todos os integrantes de uma vez.\n ➔ *!adms [motivo]* - Chama a equipe técnica de ADMs.\n ➔ *!setregras [texto]* / *!regras* - Define/exibe o estatuto interno.\n ➔ *!boasvindas [on/off]* - Liga/Desliga o sistema de saudações.\n ➔ *!setwelcome1 / 2 / 3 [texto]* - Modifica os slots de BV.\n ➔ *!bv1 / !bv2 / !bv3* - Escolhe qual modelo fica ativo.\n ➔ *!atividade* - Ranking de mensagens enviadas.\n ➔ *!online* - Membros que interagiram nas últimas 24h.\n░▒▓█████████████████████████████████████▓▒░`;
-            await sock.sendMessage(from, { text: menuAdmTxt }, { quoted: msg });
+            const menuAdmTxt = Estilo.menu({
+                emoji: '🛡️',
+                titulo: 'Moderação',
+                subtitulo: 'contenção e segurança ativa',
+                secoes: [
+                    { emoji: '👮', nome: 'SEGURANCA', itens: [
+                        '*!adv [@user]* — adiciona 1 advertência (3 em 2 semanas = ban automático)',
+                        '*!ban* / *!kick [@user]* — remove um infrator',
+                        '*!promover* / *!rebaixar [@user]* — ADM on/off',
+                        '*!mutar [@user] [min]* — silencia temporariamente',
+                        '*!inativos [dias]* — lista (ou remove) quem sumiu',
+                        '*!limparmsg [@user]* — apaga mensagens recentes de alguém',
+                        '*!marcar [texto]* — menciona todos os integrantes',
+                        '*!adms [motivo]* — chama a equipe de ADMs',
+                        '*!fakes [on/off]* — expulsa números gringos (+ de 1 DDI)'
+                    ]},
+                    { emoji: '🔗', nome: 'FILTROS', itens: [
+                        '*!antilink* / *!antilink2 [on/off]* — apaga ou bane por link',
+                        '*!antimidia [on/off]* — bloqueia imagem/vídeo/áudio/figurinha',
+                        '*!antipalavra add/rem/list [palavra]* — lista negra de palavras',
+                        '*!antiflood [msgs] [seg]* — limita mensagens por intervalo',
+                        '*!modolento [seg]* — 1 mensagem a cada X segundos'
+                    ]},
+                    { emoji: '⚙️', nome: 'GRUPO', itens: [
+                        '*!fechar [seg]* — fecha o chat por um tempo (reabre sozinho)',
+                        '*!grupo [abrir/fechar]* — fecha/abre sem prazo definido',
+                        '*!bloquearcmd [comando]* — bloqueia um comando só neste grupo',
+                        '*!config* — mostra as configurações atuais do grupo',
+                        '*!setregras [texto]* / *!regras* — define/exibe o estatuto',
+                        '*!limpar* — limpa o histórico de exibição do chat'
+                    ]},
+                    { emoji: '👋', nome: 'BOAS-VINDAS', itens: [
+                        '*!boasvindas [on/off]* — liga/desliga as saudações',
+                        '*!setwelcome1 / 2 / 3 [texto]* — edita os slots de BV',
+                        '*!bv1* / *!bv2* / *!bv3* — escolhe qual modelo fica ativo'
+                    ]},
+                    { emoji: '📊', nome: 'MONITOR', itens: [
+                        '*!atividade* — ranking de mensagens enviadas',
+                        '*!online* — membros que interagiram nas últimas 24h',
+                        '*!menuadm* — exibe este menu'
+                    ]}
+                ],
+                rodapeTexto: 'precisa de um comando liberado para alguém? *!concederpermissao* (dono)'
+            });            await sock.sendMessage(from, { text: menuAdmTxt }, { quoted: msg });
             break;
         }
 
@@ -426,7 +469,13 @@ module.exports = async (sock, msg, comando, args, db, salvarDB, possuiPermissaoC
         }
 
         case 'regras': {
-            const regrasTxt = `╔═══════════════════════════════════════╗\n          📜  𝗡𝗢𝗥𝗠𝗔𝗦 𝗗𝗢 𝗚𝗥𝗨𝗣𝗢  📜\n╚═══════════════════════════════════════╗\n\n ${gConfig.regras || "Nenhuma regra cadastrada ainda."}\n\n─────────────────────────────────────────\n 🌊 Evite punições, colabore com o grupo! 💧\n╚═══════════════════════════════════════╝`;
+            const regrasTxt = Estilo.menu({
+                emoji: '📜',
+                titulo: 'Normas',
+                subtitulo: 'estatuto do grupo',
+                secoes: [{ emoji: '📋', nome: 'REGRAS', texto: gConfig.regras || "Nenhuma regra cadastrada ainda." }],
+                rodapeTexto: 'evite punições, colabore com o grupo'
+            });
             await sock.sendMessage(from, { text: regrasTxt }, { quoted: msg });
             break;
         }
@@ -459,13 +508,18 @@ module.exports = async (sock, msg, comando, args, db, salvarDB, possuiPermissaoC
                 .sort((a, b) => b.msgs - a.msgs)
                 .slice(0, 15);
 
-            let atividadeTxt = `╔═══════════════════════════════════════╗\n          📊  𝗥𝗔𝗡𝗞𝗜𝗡𝗚 𝗗𝗘 𝗔𝗧𝗜𝗩𝗜𝗗𝗔𝗗𝗘  📊\n╚═══════════════════════════════════════╗\n\n`;
+            let linhasAtividade = '';
             if (rankAtividade.length === 0) {
-                atividadeTxt += "Nenhum dado de atividade registrado ainda.\n";
+                linhasAtividade = "Nenhum dado de atividade registrado ainda.";
             } else {
-                rankAtividade.forEach((m, idx) => { atividadeTxt += ` ${idx + 1}º ➔ @${m.id.split('@')[0]} — ${m.msgs} mensagens\n`; });
+                rankAtividade.forEach((m, idx) => { linhasAtividade += `${idx + 1}º · @${m.id.split('@')[0]} — ${m.msgs} mensagens\n`; });
             }
-            atividadeTxt += `╚═══════════════════════════════════════╝`;
+            const atividadeTxt = Estilo.menu({
+                emoji: '📊',
+                titulo: 'Atividade',
+                subtitulo: 'ranking de mensagens',
+                secoes: [{ emoji: '📈', nome: 'TOP 15', texto: linhasAtividade.trim() }]
+            });
             await sock.sendMessage(from, { text: atividadeTxt, mentions: rankAtividade.map(m => m.id) }, { quoted: msg });
             break;
         }
@@ -477,13 +531,18 @@ module.exports = async (sock, msg, comando, args, db, salvarDB, possuiPermissaoC
                 .filter(id => db.usuarios[id]?.ultima_interacao && (agora - db.usuarios[id].ultima_interacao) < 86400000)
                 .sort((a, b) => db.usuarios[b].ultima_interacao - db.usuarios[a].ultima_interacao);
 
-            let onlineTxt = `╔═══════════════════════════════════════╗\n          🟢  𝗠𝗘𝗠𝗕𝗥𝗢𝗦 𝗔𝗧𝗜𝗩𝗢𝗦 (𝟮𝟰𝗵)  🟢\n╚═══════════════════════════════════════╗\n\n`;
+            let linhasOnline = '';
             if (recentes.length === 0) {
-                onlineTxt += "Nenhuma atividade registrada nas últimas 24 horas.\n";
+                linhasOnline = "Nenhuma atividade registrada nas últimas 24 horas.";
             } else {
-                recentes.forEach(id => { onlineTxt += ` 🟢 @${id.split('@')[0]}\n`; });
+                linhasOnline = recentes.map(id => `🟢 @${id.split('@')[0]}`).join('\n');
             }
-            onlineTxt += `╚═══════════════════════════════════════╝`;
+            const onlineTxt = Estilo.menu({
+                emoji: '🟢',
+                titulo: 'Online',
+                subtitulo: 'membros ativos nas últimas 24h',
+                secoes: [{ emoji: '👥', nome: 'ATIVOS', texto: linhasOnline }]
+            });
             await sock.sendMessage(from, { text: onlineTxt, mentions: recentes }, { quoted: msg });
             break;
         }

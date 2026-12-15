@@ -2,6 +2,7 @@
 const criarUsuarioPadrao = require('./usuarioPadrao');
 const { resolverIdentidade, obterAlvo } = require('./jidUtils');
 const { enviarComMidiaOpcional } = require('./midiaOpcional');
+const Estilo = require('../estilo');
 
 // Números vermelhos da roleta europeia padrão (0 é verde/casa, o resto é preto)
 const NUMEROS_VERMELHOS = [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36];
@@ -161,7 +162,43 @@ const economiaModulo = async (sock, msg, comando, args, db, salvarDB) => {
 
         switch (comando) {
             case 'menugold': {
-                const menuGoldTxt = `░▒▓█████████████████████████████████████▓▒░\n▓██  🪙  𝗧𝗢𝗣 𝗖𝗢𝗠𝗔𝗡𝗗𝗢𝗦 - 𝗘𝗖𝗢𝗡𝗢𝗠𝗜𝗔  🪙  ██▓\n░▒▓█████████████████████████████████████▓▒░\n 🌊 Sob a gerência do comandante Olden.\n\n ➔ *!gold* - Saldo, banco, títulos, dívidas e energias (responda alguém pra ver a dela).\n ➔ *!trabalhar* / *!minerar* / *!pescar* - Ganhos seguros (Lim. 5/dia cada).\n ➔ *!raspadinha* - Raspadinha rápida, prêmio na hora (Lim. 5/dia).\n ➔ *!roleta [aposta] [cor/nº]* - Aposte no vermelho/preto ou num número (0-36).\n ➔ *!slots [aposta]* - Caça-níqueis.\n ➔ *!apostar [aposta]* - Dobro ou nada contra a casa.\n ➔ *!dados [aposta]* - Role contra o bot.\n ➔ *!assaltar [@user]* - Saqueia os Golds em mãos de um alvo.\n ➔ *!roubar [@user]* - Mira o banco do alvo (mais arriscado).\n ➔ *!revidar* - Ataca de volta quem te roubou nas últimas 24h.\n ➔ *!pagar [@user] [valor]* - Transfere dinheiro.\n ➔ *!emprestar [@user] [valor]* - Empresta e registra a dívida.\n ➔ *!banco depositar/sacar [valor]* - Guarda ou retira do cofre.\n ➔ *!investir [valor]* - Trava um valor por 6h com bônus.\n ➔ *!resgatar* - Resgata um investimento pronto.\n ➔ *!rankgold* - Placar dos 10 bilionários do grupo.\n ➔ *!loja* / *!comprar [item]* - Itens e títulos.\n ➔ *!vendertitulo* - Libera sua vaga de título comprado.\n ➔ *!apresentacao [on/off]* - Liga/Desliga anúncio automático.\n░▒▓█████████████████████████████████████▓▒░`;
+                const menuGoldTxt = Estilo.menu({
+                    emoji: '🪙',
+                    titulo: 'Economia',
+                    subtitulo: 'sob a gerência do comandante Olden',
+                    secoes: [
+                        { emoji: '💼', nome: 'RENDA SEGURA', itens: [
+                            '*!gold* — saldo, banco, títulos, dívidas e energias',
+                            '*!trabalhar* · *!minerar* · *!pescar* — ganhos seguros (5x/dia cada)',
+                            '*!raspadinha* — prêmio na hora (5x/dia)',
+                            '*!apresentacao [on/off]* — anúncio automático do título'
+                        ]},
+                        { emoji: '🎰', nome: 'CASSINO', itens: [
+                            '*!roleta [aposta] [cor/nº]* — vermelho/preto ou número (0-36)',
+                            '*!slots [aposta]* — caça-níqueis',
+                            '*!apostar [aposta]* — dobro ou nada contra a casa',
+                            '*!dados [aposta]* — role contra o bot'
+                        ]},
+                        { emoji: '🕵️', nome: 'CRIME & DEFESA', itens: [
+                            '*!assaltar [@user]* — saqueia os Golds em mãos de um alvo',
+                            '*!roubar [@user]* — mira o banco do alvo (mais arriscado)',
+                            '*!revidar* — ataca de volta quem te roubou nas últimas 24h'
+                        ]},
+                        { emoji: '🏦', nome: 'BANCO & NEGOCIOS', itens: [
+                            '*!banco depositar/sacar [valor]* — guarda ou retira do cofre',
+                            '*!pagar [@user] [valor]* — transfere dinheiro',
+                            '*!emprestar [@user] [valor]* — empresta e registra a dívida',
+                            '*!investir [valor]* — trava um valor por 6h com bônus',
+                            '*!resgatar* — resgata um investimento pronto'
+                        ]},
+                        { emoji: '🏪', nome: 'LOJA & TITULOS', itens: [
+                            '*!loja* / *!comprar [item]* — itens e títulos',
+                            '*!vendertitulo* — libera sua vaga de título comprado',
+                            '*!rankgold* — placar dos 10 bilionários do grupo'
+                        ]}
+                    ],
+                    rodapeTexto: 'responda a mensagem de alguém no *!gold* para ver a carteira dele'
+                });
                 await sock.sendMessage(from, { text: menuGoldTxt }, { quoted: msg });
                 break;
             }
@@ -183,57 +220,55 @@ const economiaModulo = async (sock, msg, comando, args, db, salvarDB) => {
                 if (uAlvo.raspadinhas_hoje === undefined) uAlvo.raspadinhas_hoje = 0;
                 if (alvoUser !== sender && processarTreinosHabilidades(uAlvo)) salvarDB(db);
 
-                // Bloco de treinos/habilidades (Entrega 13) — só aparece se tiver algo pra mostrar
-                let blocoTreino = "";
+                // Blocos do cartão (só aparecem quando há algo pra mostrar)
+                const linhasTreino = [];
                 if ((uAlvo.treinos_em_andamento || []).length > 0) {
-                    blocoTreino += ` ⏳ 𝗧𝗿𝗲𝗶𝗻𝗼𝘀 𝗲𝗺 𝗮𝗻𝗱𝗮𝗺𝗲𝗻𝘁𝗼:\n`;
+                    linhasTreino.push('⏳ *Treinos em andamento:*');
                     uAlvo.treinos_em_andamento.forEach(t => {
                         const infoT = TREINOS[t.tipo];
                         const restanteMin = Math.max(0, Math.ceil((t.pronto_em - Date.now()) / 60000));
-                        blocoTreino += `   • ${infoT ? infoT.nome : t.tipo} — pronto em ${restanteMin}min\n`;
+                        linhasTreino.push(`• ${infoT ? infoT.nome : t.tipo} — pronto em ${restanteMin}min`);
                     });
                 }
                 if ((uAlvo.habilidades_ativas || []).length > 0) {
-                    blocoTreino += ` ⚔️ 𝗛𝗮𝗯𝗶𝗹𝗶𝗱𝗮𝗱𝗲𝘀 𝗮𝘁𝗶𝘃𝗮𝘀 (𝗯𝗼̂𝗻𝘂𝘀 𝗻𝗼 !𝗱𝘂𝗲𝗹𝗼):\n`;
+                    linhasTreino.push('⚔️ *Habilidades ativas (bônus no !duelo):*');
                     uAlvo.habilidades_ativas.forEach(h => {
                         const infoT = TREINOS[h.tipo];
                         const restanteMin = Math.max(0, Math.ceil((h.expira_em - Date.now()) / 60000));
-                        blocoTreino += `   • ${infoT ? infoT.nome : h.tipo} — +${h.bonus_pct}%, expira em ${restanteMin}min\n`;
+                        linhasTreino.push(`• ${infoT ? infoT.nome : h.tipo} — +${h.bonus_pct}%, expira em ${restanteMin}min`);
                     });
                 }
-                if (blocoTreino) blocoTreino += `\n`;
 
-                let blocoTitulos = "";
+                const linhasTitulo = [];
                 if (uAlvo.titulo_comprado) {
                     const raridadeAtual = obterRaridadePorNome(uAlvo.titulo_comprado);
                     const emojiRaridade = { "Lendario": "🔴", "Ouro": "🏅", "Prata": "⚪" }[raridadeAtual] || "🎭";
-                    const nomeRaridade = { "Lendario": "LENDÁRIO", "Ouro": "DE OURO", "Prata": "DE PRATA" }[raridadeAtual] || "";
-                    blocoTitulos += ` 💧 TÍTULO ${nomeRaridade} ${emojiRaridade}\n ${uAlvo.titulo_comprado}\n\n`;
+                    const nomeRaridade = { "Lendario": "Lendário", "Ouro": "de Ouro", "Prata": "de Prata" }[raridadeAtual] || "";
+                    linhasTitulo.push(`${emojiRaridade} *Título${nomeRaridade ? ' ' + nomeRaridade : ''}:* ${uAlvo.titulo_comprado}`);
                 }
                 if (uAlvo.titulo_especial) {
-                    blocoTitulos += ` 💧 TÍTULO ESPECIAL 🪽\n ${uAlvo.titulo_especial}\n\n`;
+                    linhasTitulo.push(`👑 *Título especial* 🪽 — ${uAlvo.titulo_especial}`);
                 }
-                if (!blocoTitulos) blocoTitulos = " 🎭 Nenhum título equipado.\n\n";
+                if (!linhasTitulo.length) linhasTitulo.push('🎭 Nenhum título equipado.');
 
                 const roubosRecentes = (uAlvo.historico_roubos || []).filter(r => Date.now() - r.timestamp < 86400000);
-                let blocoRoubos = "";
+                const linhasRoubos = [];
                 if (roubosRecentes.length > 0) {
-                    blocoRoubos = ` 🚨 Roubado nas últimas 24h por:\n`;
+                    linhasRoubos.push('🚨 *Roubado nas últimas 24h por:*');
                     roubosRecentes.forEach(r => {
                         const horasAtras = Math.floor((Date.now() - r.timestamp) / 3600000);
-                        blocoRoubos += `   • @${r.atacante.split('@')[0]} (${r.tipo === 'banco' ? 'banco' : 'carteira'}, ${r.sucesso ? 'sucesso' : 'falhou'}, há ${horasAtras}h)\n`;
+                        linhasRoubos.push(`• @${r.atacante.split('@')[0]} (${r.tipo === 'banco' ? 'banco' : 'carteira'}, ${r.sucesso ? 'sucesso' : 'falhou'}, há ${horasAtras}h)`);
                     });
-                    blocoRoubos += `\n`;
                 }
 
-                let blocoEmprestimos = "";
+                const linhasEmprestimos = [];
                 if ((uAlvo.emprestimos_feitos || []).length > 0) {
-                    blocoEmprestimos += ` 💰 Devem pra ${alvoUser === sender ? 'você' : 'ela(e)'}:\n`;
-                    uAlvo.emprestimos_feitos.forEach(e => { blocoEmprestimos += `   • @${e.devedor.split('@')[0]} — ${e.valor} 🪙\n`; });
+                    linhasEmprestimos.push(`💰 *Devem pra ${alvoUser === sender ? 'você' : 'ela(e)'}:*`);
+                    uAlvo.emprestimos_feitos.forEach(e => { linhasEmprestimos.push(`• @${e.devedor.split('@')[0]} — ${e.valor} 🪙`); });
                 }
                 if ((uAlvo.emprestimos_recebidos || []).length > 0) {
-                    blocoEmprestimos += ` 📤 ${alvoUser === sender ? 'Você deve' : 'Ela(e) deve'}:\n`;
-                    uAlvo.emprestimos_recebidos.forEach(e => { blocoEmprestimos += `   • @${e.credor.split('@')[0]} — ${e.valor} 🪙\n`; });
+                    linhasEmprestimos.push(`📤 *${alvoUser === sender ? 'Você deve' : 'Ela(e) deve'}:*`);
+                    uAlvo.emprestimos_recebidos.forEach(e => { linhasEmprestimos.push(`• @${e.credor.split('@')[0]} — ${e.valor} 🪙`); });
                 }
 
                 const mentionsGold = [alvoUser,
@@ -241,7 +276,34 @@ const economiaModulo = async (sock, msg, comando, args, db, salvarDB) => {
                     ...(uAlvo.emprestimos_feitos || []).map(e => e.devedor),
                     ...(uAlvo.emprestimos_recebidos || []).map(e => e.credor)];
 
-                const goldTxt = `╔═══════════════════════════════════════╗\n         🪙  𝗖𝗔𝗥𝗧𝗘𝗜𝗥𝗔 𝗩𝗜𝗥𝗧𝗨𝗔𝗟  🪙\n╚═══════════════════════════════════════╝\n 👤 𝗨𝘀𝘂𝗮́𝗿𝗶𝗼: @${alvoUser.split('@')[0]}\n 🪙 𝗦𝗮𝗹𝗱𝗼 𝗔𝘁𝘂𝗮𝗹: ${uAlvo.golds} Golds\n 🏦 𝗡𝗼 𝗕𝗮𝗻𝗰ο: ${uAlvo.banco} Golds\n 🛡️ 𝗘𝘀𝗰𝘂𝗱ο: [${uAlvo.escudo ? 'ATIVO' : 'INATIVO'}]\n 🩹 𝗦𝗲𝗴𝘂𝗿𝗼 𝗣𝗮𝗿𝗰𝗶𝗮𝗹: [${uAlvo.seguro_parcial ? 'ATIVO' : 'INATIVO'}]\n 🔒 𝗖𝗼𝗳𝗿𝗲 𝗕𝗹𝗶𝗻𝗱𝗮𝗱𝗼: [${uAlvo.cofre_blindado ? 'ATIVO' : 'INATIVO'}]\n 📢 𝗔𝗽𝗿𝗲𝘀𝗲𝗻𝘁𝗮𝗰̧𝗮̃𝗼: [${uAlvo.apresentacao ? 'LIGADA' : 'DESLIGADA'}]\n\n${blocoTitulos}─────────────────────────────────────────\n 📊 [ 𝗘𝗡𝗘𝗥𝗚𝗜𝗔 𝗗𝗜𝗔𝗥𝗜𝗔 ] ────────────\n 🔨 Trabalhos hoje: (${uAlvo.trabalhos_hoje}/5)\n ⛏️ Minerações hoje: (${uAlvo.mineracoes_hoje}/5)\n 🎣 Pescas hoje: (${uAlvo.pescas_hoje}/5)\n 🎫 Raspadinhas hoje: (${uAlvo.raspadinhas_hoje}/5)\n─────────────────────────────────────────\n${blocoTreino}${blocoRoubos}${blocoEmprestimos}╚═══════════════════════════════════════╝`;
+                const secoesGold = [
+                    { emoji: '💳', nome: 'CARTEIRA', itens: [
+                        `👤 *Usuário:* @${alvoUser.split('@')[0]}`,
+                        `🪙 *Saldo:* ${uAlvo.golds} Golds`,
+                        `🏦 *No banco:* ${uAlvo.banco} Golds`,
+                        `🛡️ *Escudo:* ${uAlvo.escudo ? 'ATIVO' : 'INATIVO'}`,
+                        `🩹 *Seguro parcial:* ${uAlvo.seguro_parcial ? 'ATIVO' : 'INATIVO'}`,
+                        `🔒 *Cofre blindado:* ${uAlvo.cofre_blindado ? 'ATIVO' : 'INATIVO'}`,
+                        `📢 *Apresentação:* ${uAlvo.apresentacao ? 'LIGADA' : 'DESLIGADA'}`
+                    ]},
+                    { emoji: '⚡', nome: 'ENERGIA DE HOJE', itens: [
+                        `🔨 *Trabalhos:* ${uAlvo.trabalhos_hoje}/5`,
+                        `⛏️ *Minerações:* ${uAlvo.mineracoes_hoje}/5`,
+                        `🎣 *Pescas:* ${uAlvo.pescas_hoje}/5`,
+                        `🎫 *Raspadinhas:* ${uAlvo.raspadinhas_hoje}/5`
+                    ]},
+                    { emoji: '🎭', nome: 'TITULOS', itens: linhasTitulo }
+                ];
+                if (linhasTreino.length) secoesGold.push({ emoji: '⚔️', nome: 'TREINOS', itens: linhasTreino });
+                if (linhasRoubos.length) secoesGold.push({ emoji: '🚨', nome: 'ROUBOS', itens: linhasRoubos });
+                if (linhasEmprestimos.length) secoesGold.push({ emoji: '💰', nome: 'EMPRESTIMOS', itens: linhasEmprestimos });
+
+                const goldTxt = Estilo.menu({
+                    emoji: '🪙',
+                    titulo: 'Carteira',
+                    subtitulo: 'saldo, banco, títulos e energias',
+                    secoes: secoesGold
+                });
                 await sock.sendMessage(from, { text: goldTxt, mentions: [...new Set(mentionsGold)] }, { quoted: msg });
                 break;
             }
@@ -708,23 +770,61 @@ const economiaModulo = async (sock, msg, comando, args, db, salvarDB) => {
                     .sort((a, b) => b.total - a.total)
                     .slice(0, 10);
 
-                let rankTxt = `░▒▓█████████████████████████████████████▓▒░\n▓██  🪙  𝗧𝗢𝗣 𝟭𝟬 - 𝗠𝗔𝗚𝗡𝗔𝗧𝗔𝗦 𝗗𝗢 𝗚𝗥𝗨𝗣𝗢  🪙  ██▓\n░▒▓█████████████████████████████████████▓▒░\n 🌊 Maiores economias sob a supervisão de Olden:\n\n`;
                 const medalhas = ["🥇", "🥈", "🥉", "💧", "💧", "💧", "💧", "💧", "💧", "💧"];
+                let linhasRank = '';
                 if (ordenados.length === 0) {
-                    rankTxt += " Ninguém desse grupo tem Golds registrados ainda.\n";
+                    linhasRank = "Ninguém deste grupo tem Golds registrados ainda.";
                 } else {
                     ordenados.forEach((m, idx) => {
-                        rankTxt += ` ${medalhas[idx]} *${idx + 1}º Lugar:* @${m.id.split('@')[0]} ➔ 🪙 *${m.total} Golds*\n`;
+                        linhasRank += `${medalhas[idx]} *${idx + 1}º lugar:* @${m.id.split('@')[0]} · 🪙 *${m.total} Golds*\n`;
                     });
                 }
-                rankTxt += `\n░▒▓█████████████████████████████████████▓▒░`;
+                const rankTxt = Estilo.menu({
+                    emoji: '🏆',
+                    titulo: 'Magnatas',
+                    subtitulo: 'maiores economias do grupo',
+                    secoes: [{ emoji: '🥇', nome: 'TOP 10', texto: linhasRank.trim() }]
+                });
                 await sock.sendMessage(from, { text: rankTxt, mentions: ordenados.map(m => m.id) }, { quoted: msg });
                 break;
             }
 
             case 'loja': {
-                const lojaTxt = `░▒▓█████████████████████████████████████▓▒░\n▓██         🏪  𝗟𝗢𝗝𝗔 𝗟𝗘𝗜𝗖𝗬𝗕𝗢𝗧  🏪         ██▓\n░▒▓█████████████████████████████████████▓▒░\n🛡️ *escudo* — 50 🪙\n   Bloqueia 100% de 1 assalto (!assaltar), quebra com o uso.\n\n📢 *apresentacaobuy* — 100 🪙\n   Ativa o anúncio automático do seu título no chat.\n\n🩹 *seguroparcial* — 80 🪙\n   Reduz pela metade o valor roubado num !assaltar. Não quebra com o uso.\n\n🔋 *recargarapida* — 60 🪙\n   Uso único: zera na hora o limite diário de !trabalhar e !minerar.\n\n🔒 *cofreblindado* — 150 🪙\n   Reduz a chance de sucesso de um !roubar (mira o banco) contra você.\n\n🎣 *iscaespecial* — 70 🪙\n   Aumenta os prêmios do !pescar por 24 horas.\n\n🍀 *sortegrande* — 100 🪙\n   +10 fichas de segunda chance em !roleta / !slots / !dados.\n\n⚔️ *TREINOS PRO !DUELO* (até 3 simultâneos — acompanhe em !gold)\n🌊 *marujo* — 1.500 🪙 | pronto em 4h | +8% no !duelo por 12h\n⚓ *corsario* — 3.500 🪙 | pronto em 10h | +15% no !duelo por 24h\n🐙 *kraken* — 7.000 🪙 | pronto em 20h | +25% no !duelo por 48h\n   Vira habilidade ativa sozinho quando o treino termina.\n\n🔴 *TÍTULOS LENDÁRIOS* (3.000🪙 | limite 1 dono/grupo)\n➔ luasuperior1 | pecadoganancia | reipiratas | vingadorhogwarts | donodabanca\n\n🟡 *TÍTULOS DE OURO* (1.500🪙 | limite 5 donos/grupo)\n➔ luasuperior2 | luasuperior3 | supersaiyajin | chefedehawkins | hereditariajoseon\n\n⚪ *TÍTULOS DE PRATA* (500🪙 | limite 15 donos/grupo)\n➔ luainferior1 | luainferior2 | luainferior3 | luainferior5 | hashiraagua | satorugojo | heartthrobseul | garidekonoha | membroround6 | ceodeseul | cacadordemogorgon | estudanteshisui\n\n👉 Use: *!comprar [nome_do_item]*\n⚠️ Só é possível ter 1 título comprado por vez — use *!vendertitulo* antes de trocar.\n░▒▓█████████████████████████████████████▓▒░`;
-                await sock.sendMessage(from, { text: lojaTxt }, { quoted: msg });
+                const lojaTxt = Estilo.menu({
+                    emoji: '🏪',
+                    titulo: 'Loja',
+                    subtitulo: 'itens, treinos e títulos',
+                    secoes: [
+                        { emoji: '🛡️', nome: 'ITENS', itens: [
+                            '*escudo* — 50 🪙 · bloqueia 100% de 1 assalto (!assaltar)',
+                            '*apresentacaobuy* — 100 🪙 · ativa o anúncio automático do título',
+                            '*seguroparcial* — 80 🪙 · reduz pela metade o valor roubado num !assaltar',
+                            '*recargarapida* — 60 🪙 · zera o limite diário de !trabalhar e !minerar',
+                            '*cofreblindado* — 150 🪙 · reduz a chance de sucesso de !roubar contra você',
+                            '*iscaespecial* — 70 🪙 · aumenta os prêmios do !pescar por 24h',
+                            '*sortegrande* — 100 🪙 · +10 fichas em !roleta / !slots / !dados'
+                        ]},
+                        { emoji: '⚔️', nome: 'TREINOS PRO DUELO', itens: [
+                            '🌊 *marujo* — 1.500 🪙 · 4h · +8% no !duelo por 12h',
+                            '⚓ *corsario* — 3.500 🪙 · 10h · +15% no !duelo por 24h',
+                            '🐙 *kraken* — 7.000 🪙 · 20h · +25% no !duelo por 48h',
+                            '_Até 3 simultâneos — vira habilidade ativa quando o treino termina._'
+                        ]},
+                        { emoji: '🔴', nome: 'TÍTULOS LENDÁRIOS', itens: [
+                            '_3.000 🪙 · limite de 1 dono por grupo_',
+                            'luasuperior1 · pecadoganancia · reipiratas · vingadorhogwarts · donodabanca'
+                        ]},
+                        { emoji: '🟡', nome: 'TÍTULOS DE OURO', itens: [
+                            '_1.500 🪙 · limite de 5 donos por grupo_',
+                            'luasuperior2 · luasuperior3 · supersaiyajin · chefedehawkins · hereditariajoseon'
+                        ]},
+                        { emoji: '⚪', nome: 'TÍTULOS DE PRATA', itens: [
+                            '_500 🪙 · limite de 15 donos por grupo_',
+                            'luainferior1 · luainferior2 · luainferior3 · luainferior5 · hashiraagua · satorugojo · heartthrobseul · garidekonoha · membroround6 · ceodeseul · cacadordemogorgon · estudanteshisui'
+                        ]}
+                    ],
+                    rodapeTexto: 'use *!comprar [nome_do_item]* — só 1 título por vez (*!vendertitulo* para trocar)'
+                });                await sock.sendMessage(from, { text: lojaTxt }, { quoted: msg });
                 break;
             }
 

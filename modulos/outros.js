@@ -1,6 +1,7 @@
 // modulos/outros.js
 const criarUsuarioPadrao = require('./usuarioPadrao');
 const { resolverIdentidade, obterAlvo } = require('./jidUtils');
+const Estilo = require('../estilo');
 
 const outrosModulo = async (sock, msg, comando, args, db, salvarDB) => {
     try {
@@ -19,7 +20,22 @@ const outrosModulo = async (sock, msg, comando, args, db, salvarDB) => {
 
         switch (comando) {
             case 'menuoutros': {
-                const txtMenuOutros = `░▒▓█████████████████████████████████████▓▒░\n📊       📊  𝗖𝗘𝗡𝗧𝗥𝗔𝗟 𝗗𝗘 𝗣𝗘𝗥𝗦𝗢𝗡𝗔𝗟𝗜𝗭𝗔𝗖̧𝗔̃𝗢  📊       📊\n░▒▓█████████████████████████████████████▓▒░\n\nConfigure sua identidade interna no Leicybot:\n\n🔹 *!perfil* ➔ Exibe seu cartão de perfil global (responda alguém pra ver o dela).\n🔹 *!setbio [texto]* ➔ Altera a biografia do seu perfil.\n🔹 *!setidade [número]* ➔ Define sua idade.\n\n💍 *Casamento virtual mora no !menujogos* (comandos !casar, !aceitar, !divorciar).\n\n░▒▓█████████████████████████████████████▓▒░`;
+                const txtMenuOutros = Estilo.menu({
+                    emoji: '📊',
+                    titulo: 'Perfil',
+                    subtitulo: 'sua identidade no Leicybot',
+                    secoes: [
+                        { emoji: '👤', nome: 'IDENTIDADE', itens: [
+                            '*!perfil* — seu cartão global (responda alguém para ver o dela)',
+                            '*!setbio [texto]* — altera a biografia do perfil',
+                            '*!setidade [número]* — define sua idade'
+                        ]},
+                        { emoji: '💍', nome: 'CASAMENTO', itens: [
+                            'O casamento virtual mora no *!menujogos*',
+                            'Comandos: *!casar* · *!aceitar* · *!divorciar*'
+                        ]}
+                    ]
+                });
                 await sock.sendMessage(from, { text: txtMenuOutros }, { quoted: msg });
                 break;
             }
@@ -35,14 +51,29 @@ const outrosModulo = async (sock, msg, comando, args, db, salvarDB) => {
                 }
                 const uPerfilAlvo = db.usuarios[alvoPerfilId];
 
-                let txtPerfil = `👤 *PERFIL DE USUÁRIO* 👤\n\n➔ *Marcador:* @${alvoPerfilId.split('@')[0]}\n➔ *Idade:* ${uPerfilAlvo.idade || "Não informada"}\n➔ *Estado Civil:* ${uPerfilAlvo.estado_civil || "Solteiro(a)"}\n➔ *Biografia:* ${uPerfilAlvo.bio || "Sem bio definida."}`;
+                const linhasPerfil = [
+                    `👤 *Marcador:* @${alvoPerfilId.split('@')[0]}`,
+                    `🎂 *Idade:* ${uPerfilAlvo.idade || "Não informada"}`,
+                    `💍 *Estado civil:* ${uPerfilAlvo.estado_civil || "Solteiro(a)"}`,
+                    `📝 *Biografia:* ${uPerfilAlvo.bio || "Sem bio definida."}`
+                ];
 
                 // Resumo do RPG (só aparece se a pessoa tem personagem). Qualquer falha aqui é ignorada
                 // pra nunca quebrar o !perfil.
                 try {
                     const resumoRpg = require('./rpg/textos').resumoRpg(uPerfilAlvo);
-                    if (resumoRpg) txtPerfil += `\n\n${resumoRpg}`;
+                    if (resumoRpg) {
+                        linhasPerfil.push('');
+                        String(resumoRpg).split('\n').forEach(l => linhasPerfil.push(l));
+                    }
                 } catch (e) { console.error('[Perfil] Erro ao montar o resumo do RPG:', (e && e.message) || e); }
+
+                const txtPerfil = Estilo.bloco({
+                    emoji: '👤',
+                    titulo: 'Perfil',
+                    subtitulo: 'cartão de usuário',
+                    linhas: linhasPerfil
+                });
 
                 await sock.sendMessage(from, { text: txtPerfil, mentions: [alvoPerfilId] }, { quoted: msg });
                 break;

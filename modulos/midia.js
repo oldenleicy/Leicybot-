@@ -16,6 +16,7 @@ try {
 
 // Figurinha de vídeo com tamanho garantido (WhatsApp só abre até 500 KB).
 const { gerarFigurinhaDeVideo } = require('./stickerVideo');
+const Estilo = require('../estilo');
 
 // Figurinha com SOM (!s/ e !s+). Se este módulo falhar ao carregar, só esses
 // dois comandos ficam indisponíveis — o resto do bot segue normal.
@@ -828,8 +829,48 @@ module.exports = async (sock, msg, comando, args) => {
 
     switch (comando) {
         case 'menumidia':
-            const menuMidiaTxt = `░▒▓█████████████████████████████████████▓▒░\n▓██      🎵  𝗟𝗘𝗜𝗖𝗬𝗕𝗢𝗧 - 𝗠𝗜𝗗𝗜𝗔𝗦 𝗘 𝗕𝗨𝗦𝗖𝗔𝗦  🎵      ██▓\n░▒▓█████████████████████████████████████▓▒░\n 🌊 Ferramentas de conversão, downloads e motores de busca reais.\n\n ➔ *!sticker* ou *!s* - Converte imagem ou vídeo curto em figurinha.\n ➔ *!s- [legenda]* - Cria a figurinha já com um texto desenhado nela.\n ➔ *!s/* - Figurinha COM SOM usando o áudio do próprio vídeo.\n ➔ *!s+* - Figurinha com som: responda a um vídeo, imagem ou figurinha e depois mande o áudio.\n ➔ *!attp [texto]* - Figurinha animada com o texto oscilando em cores.\n ➔ *!copiarsticker* - Converte figurinha estática em imagem.\n ➔ *!anime [nome]* - Busca a ficha técnica real de um anime.\n ➔ *!clima [cidade]* - Temperatura e meteorologia em tempo real.\n ➔ *!wikipedia [termo]* - Resumo enciclopédico oficial da Wikipedia.\n ➔ *!letra [artista - música]* - Procura a letra da música indicada.\n ➔ *!qrcode [texto]* - Gera uma imagem QR Code a partir de um texto.\n ➔ *!encurtar [url]* - Reduz links longos usando encurtador público.\n ➔ *!google [termo]* - Gera link direto de pesquisa.\n ➔ *!frase* - Envia uma frase motivacional aleatória.\n ➔ *!definicao [palavra]* - Busca o significado no dicionário.\n ➔ *!pinterest [termo]* - Atalho para busca de imagens.\n ➔ *!wallpaper [termo]* - Link para papéis de parede baseados no termo.\n ➔ *!play [nome/link]* - Baixa áudio do YouTube.\n ➔ *!video [nome/link]* - Baixa vídeo do YouTube.\n ➔ *!tomp3* ou *!toaudio* - Extrai o áudio de um vídeo/nota de voz/figurinha respondida.\n ➔ *!brat [texto]* - Figurinha estilo capa do álbum Brat (fundo verde-limão).\n ➔ *!meme [cima] | [baixo]* - Escreve texto em cima/embaixo da imagem respondida.\n ➔ *!emojimix [emoji1]+[emoji2]* - Mistura dois emojis num só (Emoji Kitchen).\n ➔ *!traduzir [idioma] [texto]* - Traduz um texto para o idioma indicado.\n ➔ *!tiktok [link]* - Baixa vídeo do TikTok.\n ➔ *!instagram [link]* - Baixa vídeo/reel do Instagram.\n ➔ *!ocr* - Extrai o texto de uma imagem respondida.\n░▒▓█████████████████████████████████████▓▒░`;
-            await sock.sendMessage(from, { text: menuMidiaTxt }, { quoted: msg });
+            const menuMidiaTxt = Estilo.menu({
+                emoji: '🎵',
+                titulo: 'Mídia',
+                subtitulo: 'figurinhas, buscas e downloads',
+                secoes: [
+                    { emoji: '🎨', nome: 'FIGURINHAS', itens: [
+                        '*!sticker* ou *!s* — imagem ou vídeo curto vira figurinha',
+                        '*!s- [legenda]* — figurinha já com o texto desenhado nela',
+                        '*!s/* — figurinha COM SOM usando o áudio do próprio vídeo',
+                        '*!s+* — figurinha com som: responda a mídia e depois mande o áudio',
+                        '*!attp [texto]* — figurinha animada com texto oscilando em cores',
+                        '*!copiarsticker* — converte figurinha estática em imagem',
+                        '*!brat [texto]* — capa do álbum Brat (fundo verde-limão)',
+                        '*!meme [cima] | [baixo]* — texto em cima/embaixo da imagem',
+                        '*!emojimix [emoji1]+[emoji2]* — mistura dois emojis (Emoji Kitchen)'
+                    ]},
+                    { emoji: '🔎', nome: 'BUSCAS', itens: [
+                        '*!anime [nome]* — ficha técnica real de um anime',
+                        '*!clima [cidade]* — temperatura e meteorologia em tempo real',
+                        '*!wikipedia [termo]* — resumo enciclopédico oficial',
+                        '*!definicao [palavra]* — significado no dicionário',
+                        '*!google [termo]* — link direto de pesquisa',
+                        '*!frase* — frase motivacional aleatória',
+                        '*!pinterest* / *!wallpaper [termo]* — atalhos de imagens',
+                        '*!qrcode [texto]* — gera um QR Code',
+                        '*!encurtar [url]* — reduz links longos'
+                    ]},
+                    { emoji: '🎧', nome: 'MUSICA & VIDEO', itens: [
+                        '*!play [nome/link]* — baixa o áudio do YouTube',
+                        '*!video [nome/link]* — baixa o vídeo do YouTube',
+                        '*!tomp3* ou *!toaudio* — extrai o áudio de uma mídia respondida',
+                        '*!letra [artista - música]* — procura a letra da música',
+                        '*!tiktok [link]* — baixa vídeo do TikTok',
+                        '*!instagram [link]* — baixa vídeo/reel do Instagram'
+                    ]},
+                    { emoji: '🧠', nome: 'FERRAMENTAS', itens: [
+                        '*!traduzir [idioma] [texto]* — traduz um texto',
+                        '*!ocr* — extrai o texto de uma imagem respondida'
+                    ]}
+                ],
+                rodapeTexto: '*!ajuda [comando]* para o guia completo de cada um'
+            });            await sock.sendMessage(from, { text: menuMidiaTxt }, { quoted: msg });
             break;
 
         case 'sticker':

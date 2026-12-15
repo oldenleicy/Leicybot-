@@ -8,6 +8,7 @@ const Jogador = require('./jogador');
 const Progressao = require('./progressao');
 const Combate = require('./combate');
 const DadosClas = require('./dados/jjk_clas');
+const Estilo = require('../../estilo');
 const Restricoes = require('./dados/jjk_restricoes');
 const EscolaDados = require('./dados/jjk_escola');
 const Personalidade = require('./personalidade');
@@ -232,8 +233,19 @@ function semAcentoSimples(texto) {
     return String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 }
 
+// Converte os small caps unicode de volta para ASCII (para o card conseguir
+// espaçar o título sem duplicar glifos estilizados).
+const MAPA_SMALL_CAPS_INVERSO = {};
+for (let i = 0; i < 26; i++) {
+    MAPA_SMALL_CAPS_INVERSO[String.fromCodePoint(0x1D5D4 + i)] = String.fromCharCode(65 + i);
+}
 function banner(emoji, titulo) {
-    return `╔═══════════════════════════════════════╗\n        ${emoji}  𝗚𝗨𝗜𝗔: ${titulo}  ${emoji}\n╚═══════════════════════════════════════╝\n`;
+    const limpo = [...String(titulo || '')]
+        .map(ch => MAPA_SMALL_CAPS_INVERSO[ch] || ch)
+        .join('')
+        .replace(/[!]/g, '')
+        .trim();
+    return Estilo.cartao(limpo, emoji) + '\n' + Estilo.divisor('onda') + '\n';
 }
 
 function maxRankedPorDia() {

@@ -21,6 +21,7 @@ const { resolverIdentidade } = require('../jidUtils');
 const Universos = require('./universos');
 const Jogador = require('./jogador');
 const Permissoes = require('./permissoes');
+const Estilo = require('../../estilo');
 
 // ── Tabela de subcomandos de !rpg ───────────────────────────────
 // personagem:false = funciona mesmo sem personagem criado no universo.
@@ -121,29 +122,36 @@ function resolverUniversoContexto(db, grupoId, u, explicitoId) {
 
 // ── Textos ──────────────────────────────────────────────────────
 
-const BARRA = '░▒▓█████████████████████████████████████▓▒░';
-
 function textoMenu() {
-    let t = `${BARRA}\n🐉        𝗠𝗢𝗗𝗢 𝗥𝗣𝗚 — 𝗨𝗡𝗜𝗩𝗘𝗥𝗦𝗢𝗦        🔮\n${BARRA}\n\n`;
-    t += '🌌 *!universo lista* ➔ Universos do RPG e quais estão ligados aqui.\n';
-    t += '📜 *!universo info [n]* ➔ Apresentação de um universo.\n';
-    t += '🛡️ *!universo [n] on/off* ➔ (Adm) Liga ou desliga um universo no grupo.\n';
-    t += '🧭 *!rpg universo [n]* ➔ Escolher em qual universo jogar (quando há vários ligados).\n';
-    t += '🎬 *!acao [texto]* ➔ Ação livre na missão imersiva (Universo 1 e 2).\n';
-    t += '📖 *!ajuda rpg* · *!ajuda universo* · *!ajuda duelorpg* ➔ Guias completos.\n';
-
     const jaMostrados = new Set();
-    const linhas = [];
+    const linhasSub = [];
     Object.keys(SUBCOMANDOS).forEach(nome => {
         const sc = SUBCOMANDOS[nome];
         if (!moduloDisponivel(sc.arquivo) || jaMostrados.has(nome)) return;
         jaMostrados.add(nome);
-        linhas.push(`🔹 *!rpg ${sc.uso}* ➔ ${sc.desc}`);
+        linhasSub.push(`*!rpg ${sc.uso}* — ${sc.desc}`);
     });
-    if (linhas.length) t += `\n${linhas.join('\n')}\n`;
 
-    t += `\n${BARRA}`;
-    return t;
+    const secoes = [
+        { emoji: '🌌', nome: 'MUNDO', itens: [
+            '*!universo lista* — universos do RPG e quais estão ligados aqui',
+            '*!universo info [n]* — apresentação de um universo',
+            '*!universo [n] on/off* — (adm) liga ou desliga um universo no grupo',
+            '*!rpg universo [n]* — escolher onde jogar quando há vários ligados',
+            '*!acao [texto]* — ação livre na missão imersiva (Universos 1 e 2)'
+        ]}
+    ];
+    if (linhasSub.length) secoes.push({ emoji: '🎮', nome: 'COMANDOS', itens: linhasSub });
+    secoes.push({ emoji: '📖', nome: 'GUIAS', itens: [
+        '*!ajuda rpg* · *!ajuda universo* · *!ajuda duelorpg*'
+    ]});
+
+    return Estilo.menu({
+        emoji: '🐉',
+        titulo: 'RPG',
+        subtitulo: 'universos, personagens e duelos',
+        secoes
+    });
 }
 
 function textoLista(db, grupoId, isGroup) {
