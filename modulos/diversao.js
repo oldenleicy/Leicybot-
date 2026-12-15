@@ -6,6 +6,7 @@ const { enviarComMidiaOpcional } = require('./midiaOpcional');
 // economia.js (que é quem inicia o treino via !comprar), pra não duplicar
 // a lógica aqui.
 const { processarTreinosHabilidades } = require('./economia');
+const Estilo = require('../estilo');
 
 module.exports = async (sock, msg, comando, args, db, salvarDB) => {
     const from = msg.key.remoteJid;
@@ -69,8 +70,45 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
 
     switch (comandoBase) {
         case 'menujogos': {
-            const menuJogosTxt = `░▒▓█████████████████████████████████████▓▒░\n▓██  🎮  𝗟𝗘𝗜𝗖𝗬𝗕𝗢𝗧 - 𝗝𝗢𝗚𝗢𝗦 & 𝗕𝗥𝗜𝗡𝗖𝗔𝗗𝗘𝗜𝗥𝗔𝗦  🎮  ██▓\n░▒▓█████████████████████████████████████▓▒░\n 🌊 A zoeira e os mini-games oficiais do grupo!\n\n 💞 *BRINCADEIRAS*\n ➔ *!duelo [@user ou responda] [aposta]* - Combate valendo Golds.\n ➔ *!casar [@user ou responda]* - Faz o pedido oficial de matrimônio.\n ➔ *!aceitar* - Consuma a união sob a benção de Olden.\n ➔ *!divorciar* - Encerra o casamento virtual.\n ➔ *!beijar / !bater / !abracar [@user ou responda]* - Ações textuais cômicas.\n ➔ *!gado* - Mede o nível de paixão boba do membro.\n ➔ *!gostoso* - Avalia a latência da sua beleza.\n ➔ *!curiosidade* - Fato aleatório global do robô.\n ➔ *!curiosidade/[categoria]* - Alvo estrito:\n    _(sports, games, ciencia, arte, filmes, historia, animes, tecnologia, natureza)_\n ➔ *!topbeijos* / *!topabracos* - Ranking global de quem mais recebeu.\n ➔ *!casaldomes* - O casal virtual mais afetuoso do momento.\n\n 🕹️ *JOGOS EM GRUPO*\n ➔ *!forca* - Forca coletiva: chute letras com *!chutar*.\n ➔ *!jogodavelha [@user]* - Desafio de jogo da velha (*!aceitarvelha*, *!jogar*).\n ➔ *!ppt [pedra/papel/tesoura]* - Pedra, papel ou tesoura contra o bot.\n ➔ *!verdadeoudesafio [@user]* - Sorteia verdade ou desafio.\n ➔ *!emojicharada* - Adivinhe a palavra pelos emojis.\n ➔ *!quiz* - Pergunta de conhecimento geral valendo Golds.\n ➔ *!palavraencadeada* - Corrente de palavras, sem repetir nenhuma.\n ➔ *!sorteio [prêmio]* - Cria um sorteio no grupo (*!participar*, *!sortear*).\n ➔ *!enquete Pergunta|Opção1|Opção2* - Enquete nativa do WhatsApp.\n ➔ *!roletarussa [aposta]* - Roleta de sorte: 1 chance em 6 de perder a aposta.\n ➔ *!simon* - Decore e repita a sequência de cores.\n ➔ *!adivinhanumero* - Adivinhe o número secreto entre 1 e 100.\n ➔ *!anagrama* - Desembaralhe as letras e descubra a palavra.\n ➔ *!digitacao* - Corrida de digitação, vale quem for mais rápido.\n ➔ *!30s [vermelha/azul]* - "30 segundos" em times (*!iniciar30s*, *!placar30s*).\n ➔ *!batalhanaval [@user]* - Desafio de batalha naval (*!aceitarbatalha*, *!atirar*).\n░▒▓█████████████████████████████████████▓▒░`;
-            await sock.sendMessage(from, { text: menuJogosTxt }, { quoted: msg });
+            const menuJogosTxt = Estilo.menu({
+                emoji: '🎮',
+                titulo: 'Jogos',
+                subtitulo: 'a zoeira e os mini-games do grupo',
+                secoes: [
+                    { emoji: '💞', nome: 'BRINCADEIRAS', itens: [
+                        '*!duelo [@user] [aposta]* — combate valendo Golds',
+                        '*!casar [@user]* — pedido oficial de matrimônio',
+                        '*!aceitar* — consuma a união sob a bênção de Olden',
+                        '*!divorciar* — encerra o casamento virtual',
+                        '*!beijar* / *!bater* / *!abracar [@user]* — ações textuais cômicas',
+                        '*!gado* — mede o nível de paixão boba do membro',
+                        '*!gostoso* — avalia a latência da sua beleza',
+                        '*!curiosidade* — fato aleatório global do robô',
+                        '*!curiosidade/[categoria]* — _(sports, games, ciencia, arte, filmes, historia, animes, tecnologia, natureza)_',
+                        '*!topbeijos* / *!topabracos* — ranking de quem mais recebeu',
+                        '*!casaldomes* — o casal virtual mais afetuoso do momento'
+                    ]},
+                    { emoji: '🕹️', nome: 'JOGOS EM GRUPO', itens: [
+                        '*!forca* — forca coletiva: chute letras com *!chutar*',
+                        '*!jogodavelha [@user]* — desafio de jogo da velha (*!aceitarvelha*, *!jogar*)',
+                        '*!ppt [pedra/papel/tesoura]* — contra o bot',
+                        '*!verdadeoudesafio [@user]* — sorteia verdade ou desafio',
+                        '*!emojicharada* — adivinhe a palavra pelos emojis',
+                        '*!quiz* — pergunta de conhecimento geral valendo Golds',
+                        '*!palavraencadeada* — corrente de palavras, sem repetir',
+                        '*!sorteio [prêmio]* — cria um sorteio (*!participar*, *!sortear*)',
+                        '*!enquete Pergunta|Opção1|Opção2* — enquete nativa do WhatsApp',
+                        '*!roletarussa [aposta]* — 1 chance em 6 de perder a aposta',
+                        '*!simon* — decore e repita a sequência de cores',
+                        '*!adivinhanumero* — adivinhe o número entre 1 e 100',
+                        '*!anagrama* — desembaralhe as letras',
+                        '*!digitacao* — corrida de digitação',
+                        '*!30s [vermelha/azul]* — "30 segundos" em times (*!iniciar30s*, *!placar30s*)',
+                        '*!batalhanaval [@user]* — batalha naval (*!aceitarbatalha*, *!atirar*)'
+                    ]}
+                ],
+                rodapeTexto: '*!ajuda duelo* · *!ajuda quiz* · *!ajuda forca* para detalhes'
+            });            await sock.sendMessage(from, { text: menuJogosTxt }, { quoted: msg });
             break;
         }
 
@@ -162,7 +200,17 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
             u.pedido_casamento = null;
             salvarDB(db);
 
-            const casorioTxt = `░▒▓█████████████████████████████████████▓▒░\n💍   𝗠𝗔𝗧𝗥𝗜𝗠𝗢𝗡𝗜𝗢 𝗩𝗜𝗥𝗧𝗨𝗔𝗟 𝗖𝗢𝗡𝗦𝗨𝗠𝗔𝗗𝗢   💍\n░▒▓████████▒▒▓██████████████████████████▓▒░\n🔔 Soltem os fogos! sob as ordens e benção do comandante supremo Olden, @${sender.split('@')[0]} e @${noivo.split('@')[0]} agora estão casados virtualmente!\n\n❤️ Que a união dure até o próximo reset de banco de dados! 😉🎉`;
+            const casorioTxt = Estilo.bloco({
+                emoji: '💍',
+                titulo: 'Casamento',
+                subtitulo: 'matrimônio virtual consumado',
+                linhas: [
+                    `🔔 @${sender.split('@')[0]} e @${noivo.split('@')[0]} agora estão casados virtualmente!`,
+                    '',
+                    '❤️ Que a união dure até o próximo reset de banco de dados! 😉🎉'
+                ],
+                rodapeTexto: 'sob as ordens e bênção do comandante supremo Olden'
+            });
             await enviarComMidiaOpcional(sock, from, 'casamento', casorioTxt, { quoted: msg, mentions: [sender, noivo] });
             break;
         }
@@ -218,14 +266,36 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
 
         case 'gado': {
             const gadoPorcentagem = Math.floor(Math.random() * 101);
-            const gadoTxt = `╔═══════════════════════════════════════╗\n          🐂  𝗧𝗘𝗥𝗠𝗢𝗠𝗘𝗧𝗥𝗢 𝗗𝗘 𝗚𝗔𝗗𝗢  🐂\n╚═══════════════════════════════════════╝\n👤 𝗠𝗲𝗺𝗯𝗿𝗼: @${sender.split('@')[0]}\n📊 𝗡𝗶́𝘃𝗲𝗹: [${gadoPorcentagem}%]\n\n🔍 *Análise do Bot:* \n${interacaoTextos.respostasGado(gadoPorcentagem)}\n╚═══════════════════════════════════════╝`;
+            const gadoTxt = Estilo.bloco({
+                emoji: '🐂',
+                titulo: 'Termômetro',
+                subtitulo: 'nível de gado',
+                linhas: [
+                    `👤 *Membro:* @${sender.split('@')[0]}`,
+                    `📊 *Nível:* [${gadoPorcentagem}%]`,
+                    '',
+                    '🔍 *Análise do bot:*',
+                    interacaoTextos.respostasGado(gadoPorcentagem)
+                ]
+            });
             await sock.sendMessage(from, { text: gadoTxt, mentions: [sender] }, { quoted: msg });
             break;
         }
 
         case 'gostoso': {
             const gostosoPorcentagem = Math.floor(Math.random() * 101);
-            const gostosoTxt = `╔═══════════════════════════════════════╗\n         🔥  𝗔𝗩𝗔𝗟𝗜𝗔𝗖𝗔𝗢 𝗗𝗘 𝗕𝗘𝗟𝗘𝗭𝗔  🔥\n╚═══════════════════════════════════════╝\n👤 𝗠𝗲𝗺𝗯𝗿𝗼: @${sender.split('@')[0]}\n📊 𝗡𝗶́𝘃𝗲𝗹: [${gostosoPorcentagem}%]\n\n🔍 *Veredito Técnico:* \n${interacaoTextos.respostasGostoso(gostosoPorcentagem)}\n╚═══════════════════════════════════════╝`;
+            const gostosoTxt = Estilo.bloco({
+                emoji: '🔥',
+                titulo: 'Beleza',
+                subtitulo: 'avaliação técnica',
+                linhas: [
+                    `👤 *Membro:* @${sender.split('@')[0]}`,
+                    `📊 *Nível:* [${gostosoPorcentagem}%]`,
+                    '',
+                    '🔍 *Veredito:*',
+                    interacaoTextos.respostasGostoso(gostosoPorcentagem)
+                ]
+            });
             await sock.sendMessage(from, { text: gostosoTxt, mentions: [sender] }, { quoted: msg });
             break;
         }
@@ -236,13 +306,28 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
             if (catAlvo && bancoCuriosidades[catAlvo.trim()]) {
                 const listaCurio = bancoCuriosidades[catAlvo.trim()];
                 const fatoEscolhido = listaCurio[Math.floor(Math.random() * listaCurio.length)];
-                return sock.sendMessage(from, { text: `░▒▓ 🧠 𝗖𝗨𝗥𝗜𝗢𝗦𝗜𝗗𝗔𝗗𝗘: ${catAlvo.toUpperCase()} ▓▒░\n\n💡 *Você sabia?*\n${fatoEscolhido}` }, { quoted: msg });
+                return sock.sendMessage(from, {
+                    text: Estilo.bloco({
+                        emoji: '🧠',
+                        titulo: catAlvo.toUpperCase(),
+                        subtitulo: 'curiosidade',
+                        linhas: ['💡 *Você sabia?*', fatoEscolhido]
+                    })
+                }, { quoted: msg });
             }
 
             const chavesGlobais = Object.keys(bancoCuriosidades);
             const rChave = chavesGlobais[Math.floor(Math.random() * chavesGlobais.length)];
             const rFato = bancoCuriosidades[rChave][Math.floor(Math.random() * bancoCuriosidades[rChave].length)];
-            await sock.sendMessage(from, { text: `░▒▓ 🧠 𝗖𝗨𝗥𝗜𝗢𝗦𝗜𝗗𝗔𝗗𝗘 𝗚𝗟𝗢𝗕𝗔𝗟 ▓▒░\n\n💡 *Fato interessante:* \n${rFato}\n\n👉 Dica: Você pode filtrar usando: *!curiosidade/animes*, *!curiosidade/games*, *!curiosidade/historia*, etc!` }, { quoted: msg });
+            await sock.sendMessage(from, {
+                text: Estilo.bloco({
+                    emoji: '🧠',
+                    titulo: 'Curiosidade',
+                    subtitulo: 'fato global',
+                    linhas: ['💡 *Fato interessante:*', rFato],
+                    rodapeTexto: 'filtre com *!curiosidade/animes*, *!curiosidade/games*, *!curiosidade/historia*...'
+                })
+            }, { quoted: msg });
             break;
         }
 
@@ -255,7 +340,6 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
         case 'topabracos': {
             const campoRanking = comandoBase === 'topbeijos' ? 'beijados' : 'abracados';
             const emojiRanking = comandoBase === 'topbeijos' ? '💋' : '🫂';
-            const tituloRanking = comandoBase === 'topbeijos' ? '𝗥𝗔𝗡𝗞𝗜𝗡𝗚: 𝗧𝗢𝗣 𝗕𝗘𝗜𝗝𝗢𝗦' : '𝗥𝗔𝗡𝗞𝗜𝗡𝗚: 𝗧𝗢𝗣 𝗔𝗕𝗥𝗔𝗖𝗢𝗦';
 
             const ranking = Object.entries(db.usuarios)
                 .filter(([, dadosUser]) => (dadosUser[campoRanking] || 0) > 0)
@@ -273,7 +357,12 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
             const mencoesRanking = ranking.map(([jid]) => jid);
 
             await sock.sendMessage(from, {
-                text: `╔═══════════════════════════════════════╗\n          ${tituloRanking}\n╚═══════════════════════════════════════╝\n${linhasRanking}\n\n🌊 Ranking global do bot (todos os grupos).`,
+                text: Estilo.bloco({
+                    emoji: emojiRanking,
+                    titulo: comandoBase === 'topbeijos' ? 'Top beijos' : 'Top abraços',
+                    subtitulo: 'ranking global do bot (todos os grupos)',
+                    linhas: [linhasRanking]
+                }),
                 mentions: mencoesRanking
             }, { quoted: msg });
             break;
@@ -313,7 +402,16 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
 
             const [metadeA, metadeB] = melhorPar;
             await sock.sendMessage(from, {
-                text: `╔═══════════════════════════════════════╗\n          💑  𝗖𝗔𝗦𝗔𝗟 𝗗𝗢 𝗠𝗘𝗦  💑\n╚═══════════════════════════════════════╝\n@${metadeA.split('@')[0]} 💞 @${metadeB.split('@')[0]}\n\n🌊 ${melhorPontuacao} pontos de carinho somados (beijos + abraços dos dois)!`,
+                text: Estilo.bloco({
+                    emoji: '💑',
+                    titulo: 'Casal do mês',
+                    subtitulo: 'o par mais afetuoso do momento',
+                    linhas: [
+                        `@${metadeA.split('@')[0]} 💞 @${metadeB.split('@')[0]}`,
+                        '',
+                        `🌊 ${melhorPontuacao} pontos de carinho somados (beijos + abraços dos dois)!`
+                    ]
+                }),
                 mentions: [metadeA, metadeB]
             }, { quoted: msg });
             break;

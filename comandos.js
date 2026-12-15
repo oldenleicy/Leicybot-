@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const ajudaTextos = require('./ajuda_textos');
 const interacaoTextos = require('./interacao_textos');
+const Estilo = require('./estilo');
 const criarUsuarioPadrao = require('./modulos/usuarioPadrao');
 const { resolverIdentidade, registrarMensagemRecente } = require('./modulos/jidUtils');
 
@@ -375,7 +376,25 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
                 }
                 if (!fonteFoto) fonteFoto = { url: "https://i.imgur.com/Kdf946S.png" };
             }
-            const textoMenuGeral = `░▒▓█████████████████████████████████████▓▒░\n▓██          🌊  𝗟𝗘𝗜𝗖𝗬𝗕𝗢𝗧 - 𝗠𝗘𝗡𝗨  💧         ██▓\n░▒▓█████████████████████████████████████▓▒░\n🤖 Olá! Eu sou o Leicybot. Escolha uma das centrais de comando abaixo:\n\n🪙 *!menugold* ➔ Painel de Economia Reais, Cassino e Jogos.\n🛡️ *!menuadm* ➔ Ferramentas de Moderação e Defesa.\n🎮 *!menujogos* ➔ Jogos Sociais e Entretenimento.\n🐉 *!menurpg* ➔ Modo RPG: universos, personagens e duelos.\n🎵 *!menumidia* ➔ Criação de Figurinhas e Letras.\n📊 *!menuoutros* ➔ Perfil Customizado e Status.\n👑 *!menudono* ➔ Títulos Especiais e Configurações de Elite.\n\n📖 *💡 DICA:* Ficou com dúvidas? Digite: *!ajuda [comando]*\n░▒▓█████████████████████████████████████▓▒░`;
+            const textoMenuGeral = Estilo.menu({
+                emoji: '🌊',
+                titulo: 'Leicybot',
+                subtitulo: 'olá! escolha uma central',
+                secoes: [{
+                    emoji: '📚',
+                    nome: 'CENTRAIS',
+                    itens: [
+                        '🪙 *!menugold* — Economia, cassino e apostas',
+                        '🛡️ *!menuadm* — Moderação e defesa do grupo',
+                        '🎮 *!menujogos* — Jogos, brincadeiras e casamento',
+                        '🐉 *!menurpg* — Universos, personagens e duelos',
+                        '🎵 *!menumidia* — Figurinhas, buscas e downloads',
+                        '📊 *!menuoutros* — Perfil e personalização',
+                        '👑 *!menudono* — Painel do criador'
+                    ]
+                }],
+                rodapeTexto: '*!ajuda [comando]* para ver o guia completo'
+            });
 
             try {
                 return await sock.sendMessage(from, { image: fonteFoto, caption: textoMenuGeral }, { quoted: msg });

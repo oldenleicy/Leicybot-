@@ -1,8 +1,12 @@
+// Estilo compartilhado: as mensagens de interação usam a mesma "onda" dos menus.
+const Estilo = require('./estilo');
+const comOnda = (titulo) => `${Estilo.divisor('onda')}\n${titulo}\n${Estilo.divisor('onda')}`;
+
 module.exports = {
     // Banco expandido de reações para comandos que não existem (Evita repetição excessiva)
     comandoInexistente: () => {
         const falas = [
-            "░▒▓ 𝗘𝗥𝗥𝗢 𝟰𝟬𝟰 🌊 ▓▒░\n\n🤔 Procurei até no fundo do oceano e não achei esse comando!\n💧 Acho que você inventou isso... Digite *!menu* para ver o que eu realmente faço!",
+            `${comOnda('🌊 *ERRO 404*')}\n\n🤔 Procurei até no fundo do oceano e não achei esse comando!\n💧 Acho que você inventou isso... Digite *!menu* para ver o que eu realmente faço!`,
             "🌊 Alerta de delírio! Esse comando não existe no meu sistema.\n💧 Faça algo útil e digite *!menu* antes que o chefe *Olden* veja isso!",
             "❌ Comando inválido! Meu banco de dados rejeitou essa informação.\n🌊 Deixe de macaquice e digite *!menu* para usar os comandos reais!",
             "🧠 *SISTEMA:* Comando não codificado ou removido por forças ocultas. Digite *!menu* e não tente adivinhar as funções!",
@@ -14,7 +18,7 @@ module.exports = {
 
     // Banco de mensagens de erro para quando faltam argumentos
     faltaArgumento: (cmd, exemplo) => {
-        return `░▒▓ 🌊 𝗨𝗦𝗢 𝗜𝗡𝗖𝗢𝗥𝗥𝗘𝗧𝗢 💧 ▓▒░\n\n❌ Ops! Você esqueceu de passar os dados para o comando *!${cmd}*.\n👉 Tente desta forma: *${exemplo}*`;
+        return `${comOnda('🌊 *USO INCORRETO*')}\n\n❌ Ops! Você esqueceu de passar os dados para o comando *!${cmd}*.\n👉 Tente desta forma: *${exemplo}*`;
     },
 
     // Respostas altamente estratificadas para o termômetro de gado (!gado)
@@ -61,20 +65,20 @@ module.exports = {
         const pool2 = t2 && typeof t2 === 'string' ? t2.trim() : null;
 
         if (titulo1 && pool2) {
-            return `░▒▓█████████████████████████████████████▓▒░\n  🌊  𝗣𝗥𝗘𝗦𝗘𝗡𝗖𝗔 𝗦𝗨𝗣𝗥𝗘𝗠𝗔 𝗗𝗨𝗣𝗟𝗔  💧\n░▒▓█████████████████████████████████████▓▒░\n🌊 Abram espaço no chat! O mar se fende para a entrada combinada de:\n👑 *${titulo1}* & *${pool2}*!\n\n💧 Curvem-se diante dessa dupla implacável e lendária!`;
+            return `${comOnda('🌊 *PRESENÇA SUPREMA DUPLA*')}\n🌊 Abram espaço no chat! O mar se fende para a entrada combinada de:\n👑 *${titulo1}* & *${pool2}*!\n\n💧 Curvem-se diante dessa dupla implacável e lendária!`;
         }
         
         const tAtivo = titulo1 || pool2;
         if (!tAtivo) {
-            return `░▒▓ 🌊 𝗔𝗡𝗨𝗡𝗖𝗜𝗢 𝗗𝗘 𝗣𝗥𝗘𝗦𝗘𝗡𝗖𝗔 ▓▒░\n\n👤 Um membro comum acaba de registrar atividade nas linhas do chat!`;
+            return `${comOnda('🌊 *ANÚNCIO DE PRESENÇA*')}\n\n👤 Um membro comum acaba de registrar atividade nas linhas do chat!`;
         }
 
         // Lógica de segmentação por palavras-chave contidas nos títulos comprados na loja
         if (tAtivo.includes("Muzan") || tAtivo.includes("Superior") || tAtivo.includes("Oni")) {
-            return `░▒▓ 🩸 𝗔𝗟𝗘𝗥𝗧𝗔 𝗗𝗘 𝗢𝗡𝗜 ▓▒░\n\n🚨 As sombras tomaram a superfície! Sintam a pressão esmagadora do *${tAtivo}* marcando presença e espalhando o terror no chat! 🌊`;
+            return `${comOnda('🩸 *ALERTA DE ONI*')}\n\n🚨 As sombras tomaram a superfície! Sintam a pressão esmagadora do *${tAtivo}* marcando presença e espalhando o terror no chat! 🌊`;
         }
         if (tAtivo.includes("Hashira") || tAtivo.includes("Água") || tAtivo.includes("Xamã")) {
-            return `░▒▓ 🌊 𝗥𝗘𝗦𝗣𝗜𝗥𝗔𝗖𝗔𝗢 𝗗𝗔 𝗔𝗚𝗨𝗔 ▓▒░\n\n💧 A calmaria precede a grande tempestade. O imponente *${tAtivo}* purificou o fluxo do chat com sua gloriosa chegada!`;
+            return `${comOnda('🌊 *RESPIRAÇÃO DA ÁGUA*')}\n\n💧 A calmaria precede a grande tempestade. O imponente *${tAtivo}* purificou o fluxo do chat com sua gloriosa chegada!`;
         }
         if (tAtivo.includes("Piratas") || tAtivo.includes("Capitão") || tAtivo.includes("Corsário")) {
             return `🏴‍☠️ *O REIS DOS PIRATAS CHEGOU!* Levantem as âncoras, preparem os canhões e guardem seus Golds, a lenda marinha *${tAtivo}* atracou no porto! 🌊`;
@@ -90,6 +94,6 @@ module.exports = {
         }
         
         // Fallback genérico elegante caso o título seja customizado ou não listado acima
-        return `░▒▓ 🌊 𝗔𝗡𝗨𝗡𝗖𝗜𝗢 𝗗𝗘 𝗣𝗥𝗘𝗦𝗘𝗡𝗖𝗔 ▓▒░\n\n👤 Olhem e admirem a imponência de *${tAtivo}* espalhando sua merecida graça e prestígio no grupo! 💧`;
+        return `${comOnda('🌊 *ANÚNCIO DE PRESENÇA*')}\n\n👤 Olhem e admirem a imponência de *${tAtivo}* espalhando sua merecida graça e prestígio no grupo! 💧`;
     }
 };
