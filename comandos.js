@@ -16,6 +16,8 @@ const midiaModulo = require('./modulos/midia');
 const outrosModulo = require('./modulos/outros');
 const jogosModulo = require('./modulos/jogos');
 const rpgModulo = require('./modulos/rpg');
+const utilidadesModulo = require('./modulos/utilidades');
+const socialModulo = require('./modulos/social');
 
 const DONO_OFICIAL = '258877080511@s.whatsapp.net';
 
@@ -199,6 +201,10 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
 
         salvarDB(db);
 
+        // Passivos leves (lazy): lembretes vencidos e avisos/retorno de AFK.
+        try { if (typeof utilidadesModulo.checarLembretes === 'function') await utilidadesModulo.checarLembretes(sock, db, salvarDB); } catch (e) { console.error('[PASSIVO] lembretes:', e.message); }
+        try { if (typeof utilidadesModulo.checarAfkMencao === 'function') await utilidadesModulo.checarAfkMencao(sock, msg, db, from, sender, salvarDB); } catch (e) { console.error('[PASSIVO] afk:', e.message); }
+
         // Mensagens que NÃO são comando: checa antilink/antimídia/antipalavra,
         // aplica o bônus diário automático e o anúncio de título — e para por aqui.
         if (!corpoMensagem.startsWith('!')) {
@@ -226,9 +232,19 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
                     return;
                 }
 
-                if (gConfig.antimidia) {
-                    const temMidia = msg.message.imageMessage || msg.message.videoMessage || msg.message.audioMessage || msg.message.stickerMessage || msg.message.documentMessage;
-                    if (temMidia) {
+                if (gConfig.antimidia || gConfig.antiimagem || gConfig.antivideo || gConfig.antiaudio || gConfig.antisticker || gConfig.antidocumento) {
+                    const temImagem = !!msg.message.imageMessage;
+                    const temVideo = !!msg.message.videoMessage;
+                    const temAudio = !!msg.message.audioMessage;
+                    const temSticker = !!msg.message.stickerMessage;
+                    const temDoc = !!msg.message.documentMessage;
+                    const bloqueado = (gConfig.antimidia && (temImagem||temVideo||temAudio||temSticker||temDoc))
+                        || (gConfig.antiimagem && temImagem)
+                        || (gConfig.antivideo && temVideo)
+                        || (gConfig.antiaudio && temAudio)
+                        || (gConfig.antisticker && temSticker)
+                        || (gConfig.antidocumento && temDoc);
+                    if (bloqueado) {
                         try {
                             const groupMetadata = await sock.groupMetadata(from);
                             const botId = sock.user.id.split(':')[0] + '@s.whatsapp.net';
@@ -237,7 +253,7 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
                             const senderIsAdmin = admsGrupo.includes(sender);
                             if (!senderIsAdmin && botIsAdmin) {
                                 await sock.sendMessage(from, { delete: msg.key }).catch(() => {});
-                                await sock.sendMessage(from, { text: `🚫 Mídia bloqueada! @${sender.split('@')[0]}, o envio de imagens/vídeos/áudios/figurinhas está desativado neste grupo (!antimidia).`, mentions: [sender] });
+                                await sock.sendMessage(from, { text: `🚫 Mídia bloqueada! @${sender.split('@')[0]}, este tipo de mensagem não é permitido neste grupo.`, mentions: [sender] });
                             }
                         } catch (e) {
                             console.error('[ANTIMIDIA] Erro ao processar:', e.message);
@@ -338,6 +354,11 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
             return;
         }
 
+        // Ban global (dono) — ignora silenciosamente
+        if (db.usuarios[sender]?.ban_global && sender !== DONO_OFICIAL) {
+            return;
+        }
+
         if (db.config_bot.manutencao && sender !== DONO_OFICIAL) {
             return sock.sendMessage(from, { text: "⚠️ *MANUTENÇÃO:* Meus sistemas estão sendo calibrados pelo chefe *Olden*. Volto em breve! 🌊" }, { quoted: msg });
         }
@@ -389,6 +410,7 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
                         '🎮 *!menujogos* — Jogos, brincadeiras e casamento',
                         '🐉 *!menurpg* — Universos, personagens e duelos',
                         '🎵 *!menumidia* — Figurinhas, buscas e downloads',
+                        '🧰 *!menuutil* — Utilidades, contas e ferramentas',
                         '📊 *!menuoutros* — Perfil e personalização',
                         '👑 *!menudono* — Painel do criador'
                     ]
@@ -418,14 +440,14 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
         }
 
         // ECONOMIA (v2: + roleta, slots, apostar, dados, pescar, raspadinha, roubar, revidar, emprestar, investir, resgatar)
-        const cmdsEconomia = ['menugold', 'gold', 'saldo', 'carteira', 'trabalhar', 'minerar', 'assaltar', 'banco', 'pagar', 'rankgold', 'loja', 'comprar', 'vendertitulo', 'apresentacao', 'roleta', 'slots', 'apostar', 'dados', 'pescar', 'raspadinha', 'roubar', 'revidar', 'emprestar', 'investir', 'resgatar'];
+        const cmdsEconomia = ['menugold', 'gold', 'saldo', 'carteira', 'trabalhar', 'minerar', 'assaltar', 'banco', 'pagar', 'rankgold', 'loja', 'comprar', 'vendertitulo', 'apresentacao', 'roleta', 'slots', 'apostar', 'dados', 'pescar', 'raspadinha', 'roubar', 'revidar', 'emprestar', 'investir', 'resgatar', 'mendigar', 'extrato', 'poupar', 'tirarpoupanca', 'parouimpar', 'maioroumenor', 'crash', 'cavalo', 'loteria', 'doar', 'cassino'];
         if (cmdsEconomia.includes(comandoUnico)) {
             const executarEconomia = economiaModulo.economiaModulo || economiaModulo.default || economiaModulo;
             return await executarEconomia(sock, msg, comandoUnico, argumentos, db, salvarDB);
         }
 
         // ADM (v2: + fechar, mutar, antimidia, antipalavra, antiflood, modolento, inativos, bloquearcmd, config, limparmsg)
-        const cmdsAdm = ['menuadm', 'ban', 'kick', 'promover', 'rebaixar', 'antilink', 'antilink2', 'fakes', 'grupo', 'limpar', 'marcar', 'adms', 'setregras', 'regras', 'setwelcome1', 'setwelcome2', 'setwelcome3', 'bv1', 'bv2', 'bv3', 'atividade', 'online', 'boasvindas', 'adv', 'fechar', 'mutar', 'antimidia', 'antipalavra', 'antiflood', 'modolento', 'inativos', 'bloquearcmd', 'config', 'limparmsg'];
+        const cmdsAdm = ['menuadm', 'ban', 'kick', 'promover', 'rebaixar', 'antilink', 'antilink2', 'fakes', 'grupo', 'limpar', 'marcar', 'adms', 'setregras', 'regras', 'setwelcome1', 'setwelcome2', 'setwelcome3', 'bv1', 'bv2', 'bv3', 'atividade', 'online', 'boasvindas', 'adv', 'fechar', 'mutar', 'antimidia', 'antipalavra', 'antiflood', 'modolento', 'inativos', 'bloquearcmd', 'config', 'limparmsg', 'antiimagem','antivideo','antiaudio','antisticker','antidocumento','antitag','advertencias','limparadv','perdoar','linkgp','revogarlink','setnomegp','setdescgp','fotogp','infogrupo','donodogrupo','totag','kickme'];
         if (cmdsAdm.includes(comandoUnico)) {
             const executarAdm = admModulo.admModulo || admModulo.default || admModulo;
             return await executarAdm(sock, msg, comandoUnico, argumentos, db, salvarDB, possuiPermissaoComando);
@@ -449,17 +471,31 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
         }
 
         // MÍDIA
-        const cmdsMidia = ['menumidia', 'sticker', 's', 'sticker-', 's-', 'sticker/', 's/', 'sticker+', 's+', 'attp', 'copiarsticker', 'anime', 'clima', 'google', 'wikipedia', 'letra', 'qrcode', 'encurtar', 'definicao', 'frase', 'pinterest', 'wallpaper', 'play', 'video', 'tomp3', 'toaudio', 'brat', 'meme', 'emojimix', 'traduzir', 'tiktok', 'instagram', 'ocr'];
+        const cmdsMidia = ['menumidia', 'sticker', 's', 'sticker-', 's-', 'sticker/', 's/', 'sticker+', 's+', 'attp', 'copiarsticker', 'anime', 'clima', 'google', 'wikipedia', 'letra', 'qrcode', 'encurtar', 'definicao', 'frase', 'pinterest', 'wallpaper', 'play', 'video', 'tomp3', 'toaudio', 'brat', 'meme', 'emojimix', 'traduzir', 'tiktok', 'instagram', 'ocr', 'toimg','cachorro','gato','raposa','pato'];
         if (cmdsMidia.includes(comandoUnico)) {
             const executarMidia = midiaModulo.midiaModulo || midiaModulo.default || midiaModulo;
             return await executarMidia(sock, msg, comandoUnico, argumentos, db, salvarDB);
         }
 
         // OUTROS ('marcarcasamento' e 'divorciar' removidos daqui — ver DIVERSÃO acima)
-        const cmdsOutros = ['menuoutros', 'perfil', 'setbio', 'setidade'];
+        const cmdsOutros = ['menuoutros', 'perfil', 'setbio', 'setidade', 'setapelido', 'setsigno', 'setaniversario', 'aniversarios', 'meuid'];
         if (cmdsOutros.includes(comandoUnico)) {
             const executarOutros = outrosModulo.outrosModulo || outrosModulo.default || outrosModulo;
             return await executarOutros(sock, msg, comandoUnico, argumentos, db, salvarDB);
+        }
+
+        // UTILIDADES (expansão)
+        const cmdsUtilidades = ['menuutil','calc','imc','porcentagem','regra3','converter','temperatura','cep','ddd','ip','binario','decimal','hexadecimal','romano','base64','base64dec','hash','senha','uuid','aleatorio','escolher','caraoucoroa','dado','contagem','maiusculo','minusculo','inverter','contartexto','embaralhar','semacento','repetir','hora','data','timestamp','lembrete','lembretes','cancelarlembrete','afk','voltar','moeda','versao','totalcomandos','sobre','criador','infobot','github','npm','filme','serie','noticia','yt','img'];
+        if (cmdsUtilidades.includes(comandoUnico)) {
+            const executarUtil = utilidadesModulo.utilidadesModulo || utilidadesModulo.default || utilidadesModulo;
+            return await executarUtil(sock, msg, comandoUnico, argumentos, db, salvarDB);
+        }
+
+        // SOCIAL (diversão extra)
+        const cmdsSocial = ['piada','fato','conselho','cantada','elogio','ship','chance','bola8','eununca','verdade','desafio','quem','top5','par','tapa','cafune','cutucar','dancar','morder','lamber','socar','sortehoje','signo','personalidade','nivel'];
+        if (cmdsSocial.includes(comandoUnico)) {
+            const executarSocial = socialModulo.socialModulo || socialModulo.default || socialModulo;
+            return await executarSocial(sock, msg, comandoUnico, argumentos, db, salvarDB);
         }
 
         // RPG (modo RPG com universos): !universo, !rpg e !menurpg — lógica toda em modulos/rpg/
@@ -470,7 +506,7 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
         }
 
         // DONO ('ligar' adicionado como par do '!desligar'; v2: + ping, backup, listagrupos, estatisticas)
-        const cmdsDono = ['menudono', 'manutencao', 'burlar', 'desativarcmd', 'ativarcmd', 'addgold', 'remgold', 'addcelestial', 'setfoto', 'nomebot', 'limpardb', 'transmitir', 'reiniciar', 'desligar', 'ligar', 'criartitulo', 'dartitulo', 'removoertitulo', 'concederpermissao', 'removerpermissao', 'ping', 'backup', 'zipbot', 'listagrupos', 'estatisticas', 'migrarv2', 'mesclarusuario', 'zerar', 'apagar'];
+        const cmdsDono = ['menudono', 'manutencao', 'burlar', 'desativarcmd', 'ativarcmd', 'addgold', 'remgold', 'addcelestial', 'setfoto', 'nomebot', 'limpardb', 'transmitir', 'reiniciar', 'desligar', 'ligar', 'criartitulo', 'dartitulo', 'removoertitulo', 'concederpermissao', 'removerpermissao', 'ping', 'backup', 'zipbot', 'listagrupos', 'estatisticas', 'migrarv2', 'mesclarusuario', 'zerar', 'apagar', 'banuser', 'unbanuser', 'banlist', 'say', 'logs', 'statusbot'];
         if (cmdsDono.includes(comandoUnico)) {
             if (sender !== DONO_OFICIAL) {
                 return sock.sendMessage(from, { text: "❌ *ACESSO NEGADO:* Restrito ao meu criador oficial *Olden*! 👑" }, { quoted: msg });

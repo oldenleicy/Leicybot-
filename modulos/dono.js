@@ -102,16 +102,16 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
                 subtitulo: 'olá, chefe Olden — controle absoluto',
                 secoes: [
                     { emoji: '💻', nome: 'SISTEMA', itens: [
-                        '*!manutencao on/off* — ativa ou desativa o modo manutenção global',
-                        '*!desativarcmd [nome]* / *!ativarcmd [nome]* — bane ou reativa um comando',
-                        '*!reiniciar* — reinicia buffers e contêineres do Railway',
-                        '*!desligar* / *!ligar* — pausa ou retoma o processamento',
-                        '*!ping* — uptime, RAM e carga do servidor',
-                        '*!backup* — envia o database.json no seu privado',
-                        '*!zipbot* — envia o zip completo do bot no seu privado',
-                        '*!listagrupos* — lista os grupos onde estou presente',
-                        '*!estatisticas* — números gerais do bot',
-                        '*!migrarv2* — migração única da v2 (golds + títulos)'
+                        '*!manutencao on/off* — ativa ou desativa a manutenção global',
+                        '*!desativarcmd [nome]* / *!ativarcmd [nome]* — bane/reativa comando',
+                        '*!reiniciar* — reinicia o processo',
+                        '*!desligar* / *!ligar* — pausa ou retoma o bot',
+                        '*!ping* — uptime, RAM e carga',
+                        '*!backup* — envia o database.json no privado',
+                        '*!zipbot* — envia o zip completo do bot',
+                        '*!listagrupos* — grupos onde estou',
+                        '*!estatisticas* / *!statusbot* / *!logs* — diagnóstico',
+                        '*!migrarv2* — migração única da v2'
                     ]},
                     { emoji: '👑', nome: 'ELITE', itens: [
                         '*!criartitulo [nome]* — registra um novo título',
@@ -131,7 +131,9 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
                     { emoji: '🎨', nome: 'ESTETICA', itens: [
                         '*!setfoto [URL]* ou responda uma imagem — troca a foto do menu',
                         '*!nomebot [texto]* — muda a alcunha do bot',
-                        '*!transmitir [texto]* — envia um aviso para todos os grupos'
+                        '*!transmitir [texto]* — envia um aviso para todos os grupos',
+                        '*!say [texto]* — faz o bot falar no chat',
+                        '*!banuser* / *!unbanuser* / *!banlist* — ban global do bot'
                     ]}
                 ]
             });            await sock.sendMessage(from, { text: textoMenuDono }, { quoted: msg });
@@ -631,6 +633,58 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
             salvarDB(db);
             await sock.sendMessage(from, { text: `🔧 *MIGRAÇÃO V2 CONCLUÍDA:*\n\n👥 Usuários processados: *${usuariosMigrados}*\n👑 Títulos migrados pro slot único: *${titulosMigrados}*\n🪙 Todos os saldos em mãos foram zerados (o banco não foi mexido).\n\n⚠️ Rode esse comando *só uma vez*. Rodar de novo vai zerar os golds outra vez!` }, { quoted: msg });
             break;
+        }
+
+        case 'banuser': {
+            const alvo = obterAlvo(msg);
+            if (!alvo) return sock.sendMessage(from, { text: '❌ Marque ou responda o usuário. Ex: *!banuser @user*' }, { quoted: msg });
+            if (!db.usuarios[alvo]) db.usuarios[alvo] = criarUsuarioPadrao();
+            db.usuarios[alvo].ban_global = true;
+            salvarDB(db);
+            return sock.sendMessage(from, { text: `🚫 @${alvo.split('@')[0]} foi banido globalmente do bot.`, mentions: [alvo] }, { quoted: msg });
+        }
+        case 'unbanuser': {
+            const alvo = obterAlvo(msg);
+            if (!alvo) return sock.sendMessage(from, { text: '❌ Marque ou responda o usuário. Ex: *!unbanuser @user*' }, { quoted: msg });
+            if (!db.usuarios[alvo]) db.usuarios[alvo] = criarUsuarioPadrao();
+            db.usuarios[alvo].ban_global = false;
+            salvarDB(db);
+            return sock.sendMessage(from, { text: `✅ @${alvo.split('@')[0]} foi desbanido globalmente.`, mentions: [alvo] }, { quoted: msg });
+        }
+        case 'banlist': {
+            const bans = Object.entries(db.usuarios || {}).filter(([,u]) => u && u.ban_global).map(([id]) => id);
+            if (!bans.length) return sock.sendMessage(from, { text: '✅ Não há usuários banidos globalmente.' }, { quoted: msg });
+            const txt = '🚫 *BANIDOS GLOBAIS:*\n\n' + bans.slice(0,50).map((id,i)=>`${i+1}. @${id.split('@')[0]}`).join('\n');
+            return sock.sendMessage(from, { text: txt, mentions: bans.slice(0,50) }, { quoted: msg });
+        }
+        case 'say': {
+            const texto = args.join(' ').trim();
+            if (!texto) return sock.sendMessage(from, { text: '❌ Uso: *!say [mensagem]*' }, { quoted: msg });
+            return sock.sendMessage(from, { text: texto });
+        }
+        case 'logs': {
+            const mem = process.memoryUsage();
+            const linhas = [
+                `🕐 Uptime: ${Math.floor(process.uptime()/3600)}h ${Math.floor((process.uptime()%3600)/60)}m`,
+                `💾 RAM (rss): ${(mem.rss/1024/1024).toFixed(1)} MB`,
+                `🧠 Heap: ${(mem.heapUsed/1024/1024).toFixed(1)} / ${(mem.heapTotal/1024/1024).toFixed(1)} MB`,
+                `👥 Usuários no DB: ${Object.keys(db.usuarios||{}).length}`,
+                `👥 Grupos no DB: ${Object.keys(db.grupos||{}).length}`,
+                `🤖 Node: ${process.version}`
+            ];
+            return sock.sendMessage(from, { text: Estilo.bloco({ emoji: '📋', titulo: 'Logs / Status', subtitulo: 'diagnóstico rápido', linhas }) }, { quoted: msg });
+        }
+        case 'statusbot': {
+            const mem = process.memoryUsage();
+            const uptime = process.uptime();
+            const txt = Estilo.bloco({ emoji: '🤖', titulo: 'Status do Bot', subtitulo: 'LeicyBot online', linhas: [
+                `🟢 Online: sim`,
+                `🕐 Uptime: ${Math.floor(uptime/3600)}h ${Math.floor((uptime%3600)/60)}m`,
+                `💾 RAM: ${(mem.rss/1024/1024).toFixed(1)} MB`,
+                `📦 Versão: ${(require('../package.json').version || '1.0.0')}`,
+                `📊 Comandos: use *!totalcomandos*`
+            ]});
+            return sock.sendMessage(from, { text: txt }, { quoted: msg });
         }
 
         default:

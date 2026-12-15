@@ -195,6 +195,15 @@ const economiaModulo = async (sock, msg, comando, args, db, salvarDB) => {
                             '*!loja* / *!comprar [item]* — itens e títulos',
                             '*!vendertitulo* — libera sua vaga de título comprado',
                             '*!rankgold* — placar dos 10 bilionários do grupo'
+                        ]},
+                        { emoji: '🎲', nome: 'EXTRAS', itens: [
+                            '*!cassino* — lista os jogos de aposta',
+                            '*!crash* / *!cavalo* / *!loteria* — novas apostas',
+                            '*!parouimpar* / *!maioroumenor* — jogos rápidos',
+                            '*!mendigar* — uns trocados (30 min)',
+                            '*!extrato* — resumo financeiro',
+                            '*!poupar* / *!tirarpoupanca* — cofrinho seguro',
+                            '*!doar [@user] [valor]* — doa golds'
                         ]}
                     ],
                     rodapeTexto: 'responda a mensagem de alguém no *!gold* para ver a carteira dele'
@@ -947,6 +956,168 @@ const economiaModulo = async (sock, msg, comando, args, db, salvarDB) => {
                 salvarDB(db);
                 await sock.sendMessage(from, { text: `📢 Anúncio automático de títulos definido para: *${args[0].toUpperCase()}*.` }, { quoted: msg });
                 break;
+            }
+
+            case 'mendigar': {
+                const agora = Date.now();
+                if (u.ultimo_mendigar && (agora - u.ultimo_mendigar) < 30 * 60000) {
+                    const falta = Math.ceil((30*60000 - (agora - u.ultimo_mendigar))/60000);
+                    return sock.sendMessage(from, { text: `🥺 Ninguém quer te dar nada agora. Tente de novo em ${falta} min.` }, { quoted: msg });
+                }
+                u.ultimo_mendigar = agora;
+                const ganho = Math.floor(Math.random() * 25) + 1;
+                u.golds = (u.golds || 0) + ganho;
+                salvarDB(db);
+                const frases = ['um senhor te deu umas moedas.', 'você achou moedas no chão.', 'alguém teve pena de você.', 'você cantou na rua e ganhou uns trocados.'];
+                return sock.sendMessage(from, { text: `🥺 Você mendigou e ${frases[Math.floor(Math.random()*frases.length)]}\n+*${ganho}* 🪙` }, { quoted: msg });
+            }
+
+            case 'extrato': {
+                const linhas = [
+                    `🪙 Em mãos: *${u.golds || 0}*`,
+                    `🏦 Banco: *${u.banco || 0}*`,
+                    `🐷 Poupança: *${u.poupanca || 0}*`,
+                    `📈 Investimento: *${u.investimento ? u.investimento.valor + ' (ativo)' : 'nenhum'}*`,
+                    `💸 Empréstimos feitos: *${(u.emprestimos_feitos||[]).length}*`,
+                    `📤 Dívidas recebidas: *${(u.emprestimos_recebidos||[]).length}*`
+                ];
+                return sock.sendMessage(from, { text: Estilo.bloco({ emoji: '📋', titulo: 'Extrato', subtitulo: 'resumo financeiro', linhas }) }, { quoted: msg });
+            }
+
+            case 'poupar': {
+                const v = parseInt(args[0]);
+                if (!v || v <= 0) return sock.sendMessage(from, { text: '❌ Uso: *!poupar [valor]* — guarda golds na poupança (seguro).' }, { quoted: msg });
+                if ((u.golds || 0) < v) return sock.sendMessage(from, { text: '❌ Você não tem esse valor em mãos.' }, { quoted: msg });
+                u.golds -= v; u.poupanca = (u.poupanca || 0) + v; salvarDB(db);
+                return sock.sendMessage(from, { text: `🐷 Você guardou *${v}* 🪙 na poupança. Total poupado: *${u.poupanca}*.` }, { quoted: msg });
+            }
+            case 'tirarpoupanca': {
+                const v = parseInt(args[0]);
+                if (!v || v <= 0) return sock.sendMessage(from, { text: '❌ Uso: *!tirarpoupanca [valor]*' }, { quoted: msg });
+                if ((u.poupanca || 0) < v) return sock.sendMessage(from, { text: '❌ Você não tem esse valor na poupança.' }, { quoted: msg });
+                u.poupanca -= v; u.golds = (u.golds || 0) + v; salvarDB(db);
+                return sock.sendMessage(from, { text: `🐷 Você retirou *${v}* 🪙 da poupança. Em mãos: *${u.golds}*.` }, { quoted: msg });
+            }
+
+            case 'parouimpar': {
+                const escolha = String(args[0] || '').toLowerCase();
+                const aposta = parseInt(args[1] || args[0] && String(args[1]||'').match(/^\d+$/) ? args[1] : args[1]);
+                // formatos: !parouimpar par 50  ou !parouimpar 50 par
+                let esc = escolha;
+                let val = parseInt(args[1]);
+                if (escolha !== 'par' && escolha !== 'impar' && escolha !== 'ímpar') { esc = String(args[1]||'').toLowerCase(); val = parseInt(args[0]); }
+                if ((esc !== 'par' && esc !== 'impar' && esc !== 'ímpar') || !val || val <= 0) return sock.sendMessage(from, { text: '❌ Uso: *!parouimpar par 50* ou *!parouimpar impar 50*' }, { quoted: msg });
+                if ((u.golds || 0) < val) return sock.sendMessage(from, { text: '❌ Golds insuficientes.' }, { quoted: msg });
+                const n = Math.floor(Math.random()*10)+1;
+                const deuPar = n % 2 === 0;
+                const ganhou = (deuPar && esc === 'par') || (!deuPar && (esc === 'impar' || esc === 'ímpar'));
+                if (ganhou) { u.golds += val; salvarDB(db); return sock.sendMessage(from, { text: `🎲 Saiu *${n}* (${deuPar?'par':'ímpar'})! Você ganhou *${val}* 🪙.` }, { quoted: msg }); }
+                u.golds -= val; salvarDB(db);
+                return sock.sendMessage(from, { text: `🎲 Saiu *${n}* (${deuPar?'par':'ímpar'})! Você perdeu *${val}* 🪙.` }, { quoted: msg });
+            }
+
+            case 'maioroumenor': {
+                const aposta = parseInt(args[0]);
+                const escolha = String(args[1] || '').toLowerCase();
+                if (!aposta || aposta <= 0 || !['maior','menor'].includes(escolha)) return sock.sendMessage(from, { text: '❌ Uso: *!maioroumenor 50 maior* (o próximo número 1-100 será maior ou menor que o atual?)' }, { quoted: msg });
+                if ((u.golds || 0) < aposta) return sock.sendMessage(from, { text: '❌ Golds insuficientes.' }, { quoted: msg });
+                const atual = Math.floor(Math.random()*100)+1;
+                const prox = Math.floor(Math.random()*100)+1;
+                const ganhou = (escolha === 'maior' && prox > atual) || (escolha === 'menor' && prox < atual);
+                if (prox === atual) { salvarDB(db); return sock.sendMessage(from, { text: `🔢 Atual: *${atual}* | Próximo: *${prox}* — Empate! Aposta devolvida.` }, { quoted: msg }); }
+                if (ganhou) { u.golds += aposta; salvarDB(db); return sock.sendMessage(from, { text: `🔢 Atual: *${atual}* | Próximo: *${prox}* — Você acertou! +*${aposta}* 🪙` }, { quoted: msg }); }
+                u.golds -= aposta; salvarDB(db);
+                return sock.sendMessage(from, { text: `🔢 Atual: *${atual}* | Próximo: *${prox}* — Errou! -*${aposta}* 🪙` }, { quoted: msg });
+            }
+
+            case 'crash': {
+                const aposta = parseInt(args[0]);
+                if (!aposta || aposta <= 0) return sock.sendMessage(from, { text: '❌ Uso: *!crash [aposta]* — o foguete sobe e pode explodir a qualquer momento!' }, { quoted: msg });
+                if ((u.golds || 0) < aposta) return sock.sendMessage(from, { text: '❌ Golds insuficientes.' }, { quoted: msg });
+                const agora = Date.now();
+                if (u.ultimo_crash && (agora - u.ultimo_crash) < 15000) return sock.sendMessage(from, { text: '⏳ Espere um pouco antes de jogar crash de novo.' }, { quoted: msg });
+                u.ultimo_crash = agora;
+                // gera um ponto de crash
+                const crashPoint = Math.max(1, (Math.floor(Math.random() * 300) + 100) / 100); // 1.00x - 4.00x
+                // jogador "sai" num ponto aleatório
+                const cashout = Math.max(1, (Math.floor(Math.random() * 250) + 100) / 100);
+                if (cashout <= crashPoint) {
+                    const ganho = Math.floor(aposta * cashout) - aposta;
+                    u.golds += ganho;
+                    salvarDB(db);
+                    return sock.sendMessage(from, { text: `🚀 *CRASH*\n\nVocê saiu em *${cashout.toFixed(2)}x* ✅\nO foguete explodiu em *${crashPoint.toFixed(2)}x*.\n\nLucro: *+${ganho}* 🪙` }, { quoted: msg });
+                } else {
+                    u.golds -= aposta;
+                    salvarDB(db);
+                    return sock.sendMessage(from, { text: `🚀 *CRASH*\n\nO foguete explodiu em *${crashPoint.toFixed(2)}x* 💥\nVocê tentaria sair em *${cashout.toFixed(2)}x*...\n\nPerda: *-${aposta}* 🪙` }, { quoted: msg });
+                }
+            }
+
+            case 'cavalo': {
+                const cavalo = parseInt(args[0]);
+                const aposta = parseInt(args[1]);
+                if (!cavalo || cavalo < 1 || cavalo > 5 || !aposta || aposta <= 0) return sock.sendMessage(from, { text: '❌ Uso: *!cavalo [1-5] [aposta]* — escolha seu cavalo!' }, { quoted: msg });
+                if ((u.golds || 0) < aposta) return sock.sendMessage(from, { text: '❌ Golds insuficientes.' }, { quoted: msg });
+                const vencedor = Math.floor(Math.random()*5)+1;
+                if (cavalo === vencedor) {
+                    const premio = aposta * 4;
+                    u.golds += premio; salvarDB(db);
+                    return sock.sendMessage(from, { text: `🏇 *CORRIDA DE CAVALOS*\n\nSeu cavalo #${cavalo} venceu! 🏆\nVocê ganhou *${premio}* 🪙!` }, { quoted: msg });
+                }
+                u.golds -= aposta; salvarDB(db);
+                return sock.sendMessage(from, { text: `🏇 *CORRIDA DE CAVALOS*\n\nVencedor: cavalo #${vencedor}.\nSeu cavalo #${cavalo} perdeu. -*${aposta}* 🪙.` }, { quoted: msg });
+            }
+
+            case 'loteria': {
+                const numeros = args.map(n => parseInt(n)).filter(n => n >= 1 && n <= 20);
+                const unicos = [...new Set(numeros)].slice(0,3);
+                if (unicos.length !== 3) return sock.sendMessage(from, { text: '❌ Uso: *!loteria 3 12 19* — escolha 3 números de 1 a 20 (custa 30 🪙).' }, { quoted: msg });
+                if ((u.golds || 0) < 30) return sock.sendMessage(from, { text: '❌ Você precisa de 30 🪙 para jogar na loteria.' }, { quoted: msg });
+                u.golds -= 30;
+                const sorteados = [];
+                while (sorteados.length < 3) { const n = Math.floor(Math.random()*20)+1; if (!sorteados.includes(n)) sorteados.push(n); }
+                const acertos = unicos.filter(n => sorteados.includes(n)).length;
+                let premio = 0;
+                if (acertos === 1) premio = 20;
+                if (acertos === 2) premio = 150;
+                if (acertos === 3) premio = 1000;
+                u.golds += premio;
+                salvarDB(db);
+                return sock.sendMessage(from, { text: `🎟️ *LOTERIA*\n\nSeus números: ${unicos.join(', ')}\nSorteados: ${sorteados.join(', ')}\nAcertos: *${acertos}*\nPrêmio: *${premio}* 🪙` }, { quoted: msg });
+            }
+
+            case 'doar': {
+                const alvo = obterAlvo(msg);
+                const valor = parseInt(args[1] || args[0]);
+                if (!alvo || !valor || valor <= 0) return sock.sendMessage(from, { text: '❌ Uso: *!doar @membro 50*' }, { quoted: msg });
+                if (alvo === sender) return sock.sendMessage(from, { text: '❌ Você não pode doar para si mesmo.' }, { quoted: msg });
+                if ((u.golds || 0) < valor) return sock.sendMessage(from, { text: '❌ Golds insuficientes.' }, { quoted: msg });
+                if (!db.usuarios[alvo]) db.usuarios[alvo] = criarUsuarioPadrao();
+                u.golds -= valor; db.usuarios[alvo].golds = (db.usuarios[alvo].golds || 0) + valor; salvarDB(db);
+                return sock.sendMessage(from, { text: `🤝 @${sender.split('@')[0]} doou *${valor}* 🪙 para @${alvo.split('@')[0]}!`, mentions: [sender, alvo] }, { quoted: msg });
+            }
+
+            case 'cassino': {
+                const txt = Estilo.menu({
+                    emoji: '🎰',
+                    titulo: 'Cassino',
+                    subtitulo: 'jogos de aposta',
+                    secoes: [{ emoji: '🎲', nome: 'JOGOS', itens: [
+                        '*!roleta [aposta] [vermelho/preto/nº]*',
+                        '*!slots [aposta]*',
+                        '*!dados [aposta]*',
+                        '*!apostar [aposta]* (dobro ou nada)',
+                        '*!crash [aposta]*',
+                        '*!cavalo [1-5] [aposta]*',
+                        '*!parouimpar [par/impar] [aposta]*',
+                        '*!maioroumenor [aposta] [maior/menor]*',
+                        '*!loteria [n1] [n2] [n3]* (1-20, custa 30)',
+                        '*!raspadinha*',
+                        '*!moeda [não é aposta]* / *!caraoucoroa*'
+                    ]}],
+                    rodapeTexto: 'jogue com responsabilidade (é tudo gold virtual!)'
+                });
+                return sock.sendMessage(from, { text: txt }, { quoted: msg });
             }
 
             default:

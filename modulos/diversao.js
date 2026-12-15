@@ -80,13 +80,18 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
                         '*!casar [@user]* — pedido oficial de matrimônio',
                         '*!aceitar* — consuma a união sob a bênção de Olden',
                         '*!divorciar* — encerra o casamento virtual',
-                        '*!beijar* / *!bater* / *!abracar [@user]* — ações textuais cômicas',
-                        '*!gado* — mede o nível de paixão boba do membro',
-                        '*!gostoso* — avalia a latência da sua beleza',
-                        '*!curiosidade* — fato aleatório global do robô',
-                        '*!curiosidade/[categoria]* — _(sports, games, ciencia, arte, filmes, historia, animes, tecnologia, natureza)_',
-                        '*!topbeijos* / *!topabracos* — ranking de quem mais recebeu',
-                        '*!casaldomes* — o casal virtual mais afetuoso do momento'
+                        '*!beijar* / *!bater* / *!abracar [@user]* — ações cômicas',
+                        '*!tapa* / *!cafune* / *!cutucar* / *!dancar* / *!morder* / *!lamber* / *!socar*',
+                        '*!gado* / *!gostoso* — medidores zoeiros',
+                        '*!curiosidade* — fato aleatório (*!curiosidade/[categoria]*)',
+                        '*!topbeijos* / *!topabracos* / *!casaldomes* — rankings'
+                    ]},
+                    { emoji: '🎉', nome: 'DIVERSAO EXTRA', itens: [
+                        '*!piada* / *!fato* / *!conselho* / *!cantada* / *!elogio*',
+                        '*!ship @a @b* / *!chance [algo]* / *!bola8 [pergunta]*',
+                        '*!eununca* / *!verdade* / *!desafio*',
+                        '*!quem [pergunta]* / *!top5 [tema]* / *!par*',
+                        '*!sortehoje* / *!signo* / *!personalidade* / *!nivel*'
                     ]},
                     { emoji: '🕹️', nome: 'JOGOS EM GRUPO', itens: [
                         '*!forca* — forca coletiva: chute letras com *!chutar*',

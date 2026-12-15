@@ -65,6 +65,17 @@ module.exports = function criarUsuarioPadrao() {
         moderacao_por_grupo: {},    // { [jidGrupo]: { mutado_ate, historico_mensagens, ultima_mensagem_slow, advertencias } }
         permissoes_por_grupo: {},   // { [jidGrupo]: ["comando1", "comando2", ...] }
 
+        // ── Utilidades / perfil extra (expansão) ──────────────────
+        afk: null,                  // { motivo, desde } quando o usuário está AFK
+        lembretes: [],              // [{ id, texto, em, chat }]
+        aniversario: "",            // "DD/MM"
+        apelido: "",                // apelido personalizado
+        signo: "",                  // signo do zodíaco
+        ban_global: false,          // bloqueio global pelo dono
+        poupanca: 0,                // economia extra (cofrinho)
+        ultimo_crash: null,         // timestamp cooldown crash
+        ultimo_mendigar: null,      // timestamp cooldown mendigar
+
         // ── Modo RPG (universos) ─────────────────────────────────
         // Um personagem por universo (1 = Lord of the Mysteries, 2 = Jujutsu Kaisen,
         // 3 = Demon Slayer), separado da economia de golds. A estrutura de cada
