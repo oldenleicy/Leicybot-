@@ -1119,10 +1119,36 @@ module.exports = async (sock, msg, comando, args) => {
             await sock.sendMessage(from, { text: `🔍 *LINK DE PESQUISA GOOGLE:*\n👉 https://www.google.com/search?q=${encodeURIComponent(busca)}` }, { quoted: msg });
             break;
 
-        case 'pinterest':
-            if (!busca) return sock.sendMessage(from, { text: "❌ Digite o termo de busca." }, { quoted: msg });
-            await sock.sendMessage(from, { text: `📌 *BUSCA NO PINTEREST:*\n👉 https://www.pinterest.com/search/pins/?q=${encodeURIComponent(busca)}` }, { quoted: msg });
+        case 'pinterest': {
+            if (!busca) return sock.sendMessage(from, { text: "❌ Digite o termo de busca. Ex: `!pinterest gato fofo`" }, { quoted: msg });
+            await sock.sendMessage(from, { text: `📌 Buscando imagem no Pinterest para: *${busca}*...` }, { quoted: msg });
+            try {
+                const resp = await fetch(`https://www.pinterest.com/search/pins/?q=${encodeURIComponent(busca)}&rs=typed`, {
+                    headers: {
+                        'User-Agent': 'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+                        'Accept': 'text/html,application/xhtml+xml'
+                    }
+                });
+                const html = await resp.text();
+                const imgs = [...html.matchAll(/https:\/\/i\.pinimg\.com\/(?:736x|474x|564x|236x)\/[a-zA-Z0-9\/_\-]+\.(?:jpg|png|webp)/g)].map(m => m[0]);
+                const unicas = [...new Set(imgs)].filter(u => !/60x60|75x75/.test(u));
+                if (!unicas.length) {
+                    return sock.sendMessage(from, { text: `❌ Não encontrei imagens para "${busca}". Tente outro termo.` }, { quoted: msg });
+                }
+                // prefere 736x
+                const preferidas = unicas.filter(u => u.includes('/736x/'));
+                const pool = preferidas.length ? preferidas : unicas;
+                const escolhida = pool[Math.floor(Math.random() * Math.min(pool.length, 25))];
+                const imgResp = await fetch(escolhida, { headers: { 'User-Agent': 'Mozilla/5.0', 'Accept': 'image/*' } });
+                if (!imgResp.ok) throw new Error(`HTTP ${imgResp.status}`);
+                const buf = Buffer.from(await imgResp.arrayBuffer());
+                await sock.sendMessage(from, { image: buf, caption: `📌 *Pinterest:* ${busca}` }, { quoted: msg });
+            } catch (e) {
+                console.error('[PINTEREST] Erro:', e.message || e);
+                await sock.sendMessage(from, { text: `❌ Não consegui baixar a imagem do Pinterest agora. Tente de novo ou use outro termo.` }, { quoted: msg });
+            }
             break;
+        }
 
         case 'wallpaper':
             if (!busca) return sock.sendMessage(from, { text: "❌ Digite o tema do papel de parede." }, { quoted: msg });

@@ -205,9 +205,11 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
         try { if (typeof utilidadesModulo.checarLembretes === 'function') await utilidadesModulo.checarLembretes(sock, db, salvarDB); } catch (e) { console.error('[PASSIVO] lembretes:', e.message); }
         try { if (typeof utilidadesModulo.checarAfkMencao === 'function') await utilidadesModulo.checarAfkMencao(sock, msg, db, from, sender, salvarDB); } catch (e) { console.error('[PASSIVO] afk:', e.message); }
 
+        const corpoTrim = corpoMensagem.trim();
+
         // Mensagens que NÃO são comando: checa antilink/antimídia/antipalavra,
         // aplica o bônus diário automático e o anúncio de título — e para por aqui.
-        if (!corpoMensagem.startsWith('!')) {
+        if (!corpoTrim.startsWith('!')) {
             if (isGroup && gConfig) {
                 if ((gConfig.antilink || gConfig.antilink2) && REGEX_LINK.test(corpoMensagem)) {
                     try {
@@ -344,8 +346,9 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
             return;
         }
 
-        const argumentos = corpoMensagem.trim().split(/ +/);
-        const comandoUnico = argumentos.shift().toLowerCase().replace('!', '');
+        const semPrefixo = corpoTrim.slice(1).trimStart(); // aceita "! play" / "!  play"
+        const argumentos = semPrefixo.length ? semPrefixo.split(/ +/) : [];
+        const comandoUnico = (argumentos.shift() || '').toLowerCase();
 
         const possuiPermissaoComando = u.permissoes_por_grupo?.[from]?.includes(comandoUnico);
 
