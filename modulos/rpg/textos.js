@@ -263,6 +263,7 @@ function ajudaRpg() {
 📈 *Evoluir:*
 ➔ \`!rpg treinar [forca|agilidade|mente|espirito|atuacao]\` — ganha dedicação (intervalo de ${P.treino.cooldown_min} min, gasta energia)
 ➔ \`!rpg atributos [nome]\` — seus atributos, limites e o que falta para o próximo ponto (no 🌀 Jujutsu Kaisen são 13, ex.: \`!rpg treinar velocidade\`)
+➔ \`!rpg habilidades [especialização]\` — catálogo de golpes, nível de cada um e como evoluir
 ➔ Teto de ${P.teto_diario} pontos de dedicação por dia; dias seguidos dão bônus de +${Math.round(P.streak.bonus_dia * 100)}% por dia (até ${P.streak.max_dias} dias)
 ➔ \`!rpg avancar\` — tenta subir de patamar (\`!rpg avancar forcar\` sobe sem estar pronto, mas cobra instabilidade)
 ➔ \`!rpg restricao\` — Restrições Celestiais *permanentes* do 🌀 Jujutsu Kaisen: requisitos, efeitos e ativação
@@ -346,6 +347,7 @@ function ajudaJujutsu() {
 
 *Combate e votos*
 ➔ ` + "`!rpg desafiar @alvo`" + ` — duelo (sistema do universo 2)
+➔ ` + "`!rpg habilidades`" + ` — catálogo de golpes, nível de cada um e como evoluir
 ➔ ` + "`!rpg voto`" + ` — Votos Vinculantes (bônus com contrapartida)
 
 *Restrições Celestiais*
@@ -362,6 +364,21 @@ function ajudaJujutsu() {
 ⚠️ NPCs respondem por IA (Groq) quando a chave GROQ_API_KEY está configurada; sem ela, usam falas de reserva.`;
 }
 
+function ajudaHabilidadesRpg() {
+    return banner('⚡', '𝗛𝗔𝗕𝗜𝗟𝗜𝗗𝗔𝗗𝗘𝗦') +
+`💧 *O que é?* O catálogo dos golpes que entram no \`!rpg desafiar\`, com o *nível* de cada um e o caminho para evoluir.
+🌊 *Como usar:*
+➔ \`!rpg habilidades\` — sua especialização: status, golpes liberados e o próximo nível
+➔ \`!rpg habilidades [nome ou número]\` — prévia de outra especialização
+➔ \`!rpg habilidades todas\` — distribuição completa (no Universo 1, lista os 22 caminhos)
+📊 *Como ler:*
+➔ ✅ liberada · 🔒 falta grau · ⛔ bloqueada por Restrição Celestial
+➔ *Nv X/Y* = patamares desde o desbloqueio (os *graus* do Jujutsu). Cada um soma +10 de poder e +15% nos efeitos.
+➔ O dano cresce com o atributo do golpe: ex. \`!rpg treinar forca\`.
+⬆️ *Como evolui:* treine o atributo do golpe e suba de grau com \`!rpg avancar\` (domínio, exame, dedicação e materiais). Cada grau novo libera o próximo golpe e aumenta o nível dos que você já tem.
+🤝 *Afinidade:* sua especialização vence uma linha (+20% de dano) e perde para outra (−15%) — o comando mostra as duas.`;
+}
+
 // Devolve o guia pedido ('rpg' | 'universo' | 'duelorpg' | 'escola' | 'jujutsu') ou null se não for do RPG.
 function textoAjuda(chave) {
     switch (semAcentoSimples(chave)) {
@@ -369,6 +386,7 @@ function textoAjuda(chave) {
         case 'universo': case 'universos': return ajudaUniverso();
         case 'duelorpg': case 'duelosrpg': return ajudaDuelo();
         case 'escola': case 'escolajujutsu': return ajudaEscola();
+        case 'habilidadesrpg': case 'tecnicas': case 'golpes': case 'poderes': return ajudaHabilidadesRpg();
         case 'jujutsu': case 'jjk': case 'jujutsukaisen': case 'universo2': return ajudaJujutsu();
         case 'mentor': case 'mentoria': return `🎓 *MENTORIA (JJK)*
 
