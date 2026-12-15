@@ -96,19 +96,24 @@ module.exports = async (sock, msg, comando, args, db, salvarDB, possuiPermissaoC
                 subtitulo: 'contenção e segurança ativa',
                 secoes: [
                     { emoji: '👮', nome: 'SEGURANCA', itens: [
-                        '*!adv [@user]* — adiciona 1 advertência (3 em 2 semanas = ban automático)',
+                        '*!adv [@user]* — adiciona advertência (3/2 semanas = ban)',
+                        '*!advertencias [@user]* — ver advertências',
+                        '*!perdoar* / *!limparadv [@user]* — remover advertência(s)',
                         '*!ban* / *!kick [@user]* — remove um infrator',
                         '*!promover* / *!rebaixar [@user]* — ADM on/off',
                         '*!mutar [@user] [min]* — silencia temporariamente',
                         '*!inativos [dias]* — lista (ou remove) quem sumiu',
-                        '*!limparmsg [@user]* — apaga mensagens recentes de alguém',
-                        '*!marcar [texto]* — menciona todos os integrantes',
-                        '*!adms [motivo]* — chama a equipe de ADMs',
-                        '*!fakes [on/off]* — expulsa números gringos (+ de 1 DDI)'
+                        '*!limparmsg [@user]* — apaga mensagens recentes',
+                        '*!marcar* / *!totag [texto]* — menciona todos',
+                        '*!adms [motivo]* — chama os ADMs',
+                        '*!fakes [on/off]* — bloqueia DDI estrangeiro',
+                        '*!kickme* — sair do grupo'
                     ]},
                     { emoji: '🔗', nome: 'FILTROS', itens: [
                         '*!antilink* / *!antilink2 [on/off]* — apaga ou bane por link',
-                        '*!antimidia [on/off]* — bloqueia imagem/vídeo/áudio/figurinha',
+                        '*!antimidia [on/off]* — bloqueia toda mídia',
+                        '*!antiimagem/video/audio/sticker/documento [on/off]* — filtro por tipo',
+                        '*!antitag [on/off]* — anti marcações em massa',
                         '*!antipalavra add/rem/list [palavra]* — lista negra de palavras',
                         '*!antiflood [msgs] [seg]* — limita mensagens por intervalo',
                         '*!modolento [seg]* — 1 mensagem a cada X segundos'
@@ -119,7 +124,10 @@ module.exports = async (sock, msg, comando, args, db, salvarDB, possuiPermissaoC
                         '*!bloquearcmd [comando]* — bloqueia um comando só neste grupo',
                         '*!config* — mostra as configurações atuais do grupo',
                         '*!setregras [texto]* / *!regras* — define/exibe o estatuto',
-                        '*!limpar* — limpa o histórico de exibição do chat'
+                        '*!limpar* — limpa o histórico de exibição do chat',
+                        '*!linkgp* / *!revogarlink* — link do grupo',
+                        '*!setnomegp* / *!setdescgp* / *!fotogp* — editar grupo',
+                        '*!infogrupo* / *!donodogrupo* — informações'
                     ]},
                     { emoji: '👋', nome: 'BOAS-VINDAS', itens: [
                         '*!boasvindas [on/off]* — liga/desliga as saudações',
@@ -544,6 +552,145 @@ module.exports = async (sock, msg, comando, args, db, salvarDB, possuiPermissaoC
                 secoes: [{ emoji: '👥', nome: 'ATIVOS', texto: linhasOnline }]
             });
             await sock.sendMessage(from, { text: onlineTxt, mentions: recentes }, { quoted: msg });
+            break;
+        }
+
+        case 'antiimagem':
+        case 'antivideo':
+        case 'antiaudio':
+        case 'antisticker':
+        case 'antidocumento': {
+            const chave = comando; // mesmo nome do campo
+            if (!args[0] || (args[0] !== 'on' && args[0] !== 'off')) return sock.sendMessage(from, { text: `🌊 Use: *!${comando} on* ou *!${comando} off*` }, { quoted: msg });
+            gConfig[chave] = args[0] === 'on';
+            salvarDB(db);
+            return sock.sendMessage(from, { text: `🛡️ *${comando.toUpperCase()}* definido como: *${args[0].toUpperCase()}* neste grupo.` }, { quoted: msg });
+        }
+
+        case 'antitag': {
+            if (!args[0] || (args[0] !== 'on' && args[0] !== 'off')) return sock.sendMessage(from, { text: '🌊 Use: *!antitag on* ou *!antitag off*' }, { quoted: msg });
+            gConfig.antitag = args[0] === 'on';
+            salvarDB(db);
+            return sock.sendMessage(from, { text: `🏷️ Anti-tag definido como: *${args[0].toUpperCase()}*.` }, { quoted: msg });
+        }
+
+        case 'advertencias': {
+            const alvoAdvList = obterAlvo(msg) || sender;
+            if (!db.usuarios[alvoAdvList]) db.usuarios[alvoAdvList] = criarUsuarioPadrao();
+            const modG = obterModeracaoGrupo(db.usuarios[alvoAdvList], from);
+            const duasSemanas = 14 * 24 * 60 * 60 * 1000;
+            modG.advertencias = (modG.advertencias || []).filter(t => (Date.now() - t) <= duasSemanas);
+            salvarDB(db);
+            return sock.sendMessage(from, { text: `⚠️ @${alvoAdvList.split('@')[0]} tem *${modG.advertencias.length}/3* advertências ativas (últimas 2 semanas).`, mentions: [alvoAdvList] }, { quoted: msg });
+        }
+
+        case 'limparadv': {
+            const alvo = obterAlvo(msg);
+            if (!alvo) return sock.sendMessage(from, { text: '❌ Marque ou responda o membro. Ex: *!limparadv @membro*' }, { quoted: msg });
+            if (!db.usuarios[alvo]) db.usuarios[alvo] = criarUsuarioPadrao();
+            const modG = obterModeracaoGrupo(db.usuarios[alvo], from);
+            modG.advertencias = [];
+            salvarDB(db);
+            return sock.sendMessage(from, { text: `✅ Advertências de @${alvo.split('@')[0]} foram limpas.`, mentions: [alvo] }, { quoted: msg });
+        }
+
+        case 'perdoar': {
+            const alvo = obterAlvo(msg);
+            if (!alvo) return sock.sendMessage(from, { text: '❌ Marque ou responda o membro. Ex: *!perdoar @membro*' }, { quoted: msg });
+            if (!db.usuarios[alvo]) db.usuarios[alvo] = criarUsuarioPadrao();
+            const modG = obterModeracaoGrupo(db.usuarios[alvo], from);
+            if (modG.advertencias && modG.advertencias.length > 0) modG.advertencias.pop();
+            salvarDB(db);
+            return sock.sendMessage(from, { text: `🕊️ Uma advertência de @${alvo.split('@')[0]} foi perdoada. Restam *${(modG.advertencias||[]).length}/3*.`, mentions: [alvo] }, { quoted: msg });
+        }
+
+        case 'linkgp': {
+            if (!botIsAdmin) return sock.sendMessage(from, { text: '❌ Preciso ser administrador para pegar o link do grupo.' }, { quoted: msg });
+            try {
+                const code = await sock.groupInviteCode(from);
+                return sock.sendMessage(from, { text: `🔗 *Link do grupo:*\nhttps://chat.whatsapp.com/${code}` }, { quoted: msg });
+            } catch (e) {
+                return sock.sendMessage(from, { text: '❌ Não consegui obter o link do grupo.' }, { quoted: msg });
+            }
+        }
+
+        case 'revogarlink': {
+            if (!botIsAdmin) return sock.sendMessage(from, { text: '❌ Preciso ser administrador para revogar o link.' }, { quoted: msg });
+            try {
+                await sock.groupRevokeInvite(from);
+                return sock.sendMessage(from, { text: '♻️ Link do grupo revogado com sucesso! Gere um novo com *!linkgp*.' }, { quoted: msg });
+            } catch (e) {
+                return sock.sendMessage(from, { text: '❌ Não consegui revogar o link.' }, { quoted: msg });
+            }
+        }
+
+        case 'setnomegp': {
+            if (!botIsAdmin) return sock.sendMessage(from, { text: '❌ Preciso ser administrador para mudar o nome do grupo.' }, { quoted: msg });
+            const nome = args.join(' ').trim();
+            if (!nome) return sock.sendMessage(from, { text: '❌ Uso: *!setnomegp [novo nome]*' }, { quoted: msg });
+            try { await sock.groupUpdateSubject(from, nome); return sock.sendMessage(from, { text: `✅ Nome do grupo alterado para: *${nome}*` }, { quoted: msg }); }
+            catch (e) { return sock.sendMessage(from, { text: '❌ Não consegui alterar o nome.' }, { quoted: msg }); }
+        }
+
+        case 'setdescgp': {
+            if (!botIsAdmin) return sock.sendMessage(from, { text: '❌ Preciso ser administrador para mudar a descrição.' }, { quoted: msg });
+            const desc = args.join(' ').trim();
+            if (!desc) return sock.sendMessage(from, { text: '❌ Uso: *!setdescgp [nova descrição]*' }, { quoted: msg });
+            try { await sock.groupUpdateDescription(from, desc); return sock.sendMessage(from, { text: '✅ Descrição do grupo atualizada.' }, { quoted: msg }); }
+            catch (e) { return sock.sendMessage(from, { text: '❌ Não consegui alterar a descrição.' }, { quoted: msg }); }
+        }
+
+        case 'fotogp': {
+            if (!botIsAdmin) return sock.sendMessage(from, { text: '❌ Preciso ser administrador para mudar a foto do grupo.' }, { quoted: msg });
+            const { downloadMediaMessage } = require('@whiskeysockets/baileys');
+            const quoted = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+            const imgMsg = quoted?.imageMessage || msg.message?.imageMessage;
+            if (!imgMsg) return sock.sendMessage(from, { text: '❌ Responda a uma imagem com *!fotogp*.' }, { quoted: msg });
+            try {
+                const buffer = await downloadMediaMessage({ message: quoted ? quoted : msg.message }, 'buffer', {}, { logger: undefined, reuploadRequest: sock.updateMediaMessage });
+                await sock.updateProfilePicture(from, buffer);
+                return sock.sendMessage(from, { text: '✅ Foto do grupo atualizada!' }, { quoted: msg });
+            } catch (e) {
+                return sock.sendMessage(from, { text: '❌ Não consegui atualizar a foto do grupo.' }, { quoted: msg });
+            }
+        }
+
+        case 'infogrupo': {
+            const dono = groupMetadata.owner || groupMetadata.subjectOwner || 'desconhecido';
+            const total = participants.length;
+            const adminsCount = adms.length;
+            const criacao = groupMetadata.creation ? new Date(groupMetadata.creation * 1000).toLocaleDateString('pt-PT') : 'desconhecida';
+            const desc = groupMetadata.desc?.toString() || 'Sem descrição.';
+            const txt = Estilo.bloco({ emoji: 'ℹ️', titulo: 'Info do grupo', subtitulo: groupMetadata.subject || 'Grupo', linhas: [
+                `👑 *Dono:* @${String(dono).split('@')[0].split(':')[0]}`,
+                `👥 *Membros:* ${total}`,
+                `🛡️ *Admins:* ${adminsCount}`,
+                `📅 *Criado em:* ${criacao}`,
+                `📝 *Descrição:* ${desc.slice(0, 300)}`
+            ]});
+            return sock.sendMessage(from, { text: txt, mentions: [String(dono).split(':')[0].includes('@') ? String(dono).split(':')[0] : String(dono).split(':')[0] + '@s.whatsapp.net'] }, { quoted: msg });
+        }
+
+        case 'donodogrupo': {
+            const dono = groupMetadata.owner || groupMetadata.subjectOwner;
+            if (!dono) return sock.sendMessage(from, { text: '❌ Não consegui identificar o dono do grupo.' }, { quoted: msg });
+            const jid = String(dono).split(':')[0].includes('@') ? String(dono).split(':')[0] : String(dono).split(':')[0] + '@s.whatsapp.net';
+            return sock.sendMessage(from, { text: `👑 Dono do grupo: @${jid.split('@')[0]}`, mentions: [jid] }, { quoted: msg });
+        }
+
+        case 'totag': {
+            const textoTag = args.join(' ').trim() || 'Atenção geral!';
+            let todos = participants.map(p => p.id);
+            let txt = `📢 *MENÇÃO*\n\n${textoTag}\n\n`;
+            todos.forEach(m => { txt += `• @${m.split('@')[0]}\n`; });
+            return sock.sendMessage(from, { text: txt, mentions: todos }, { quoted: msg });
+        }
+
+        case 'kickme': {
+            if (!botIsAdmin) return sock.sendMessage(from, { text: '❌ Preciso ser administrador para remover você.' }, { quoted: msg });
+            if (sender === (groupMetadata.owner || '').split(':')[0] + '@s.whatsapp.net') return sock.sendMessage(from, { text: '❌ O dono do grupo não pode se auto-remover por aqui.' }, { quoted: msg });
+            await sock.sendMessage(from, { text: `👋 @${sender.split('@')[0]} pediu para sair. Até mais!`, mentions: [sender] }, { quoted: msg });
+            try { await sock.groupParticipantsUpdate(from, [sender], 'remove'); } catch (e) { /* ignore */ }
             break;
         }
 

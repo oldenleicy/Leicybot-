@@ -836,14 +836,14 @@ module.exports = async (sock, msg, comando, args) => {
                 secoes: [
                     { emoji: '🎨', nome: 'FIGURINHAS', itens: [
                         '*!sticker* ou *!s* — imagem ou vídeo curto vira figurinha',
-                        '*!s- [legenda]* — figurinha já com o texto desenhado nela',
-                        '*!s/* — figurinha COM SOM usando o áudio do próprio vídeo',
-                        '*!s+* — figurinha com som: responda a mídia e depois mande o áudio',
-                        '*!attp [texto]* — figurinha animada com texto oscilando em cores',
-                        '*!copiarsticker* — converte figurinha estática em imagem',
-                        '*!brat [texto]* — capa do álbum Brat (fundo verde-limão)',
-                        '*!meme [cima] | [baixo]* — texto em cima/embaixo da imagem',
-                        '*!emojimix [emoji1]+[emoji2]* — mistura dois emojis (Emoji Kitchen)'
+                        '*!s- [legenda]* — figurinha com texto desenhado',
+                        '*!s/* — figurinha COM SOM do próprio vídeo',
+                        '*!s+* — figurinha com som (mídia + áudio)',
+                        '*!attp [texto]* — figurinha animada com texto',
+                        '*!toimg* / *!copiarsticker* — figurinha → imagem',
+                        '*!brat [texto]* — estilo capa Brat',
+                        '*!meme [cima] | [baixo]* — meme com texto',
+                        '*!emojimix [emoji1]+[emoji2]* — mistura emojis'
                     ]},
                     { emoji: '🔎', nome: 'BUSCAS', itens: [
                         '*!anime [nome]* — ficha técnica real de um anime',
@@ -857,12 +857,15 @@ module.exports = async (sock, msg, comando, args) => {
                         '*!encurtar [url]* — reduz links longos'
                     ]},
                     { emoji: '🎧', nome: 'MUSICA & VIDEO', itens: [
-                        '*!play [nome/link]* — baixa o áudio do YouTube',
-                        '*!video [nome/link]* — baixa o vídeo do YouTube',
-                        '*!tomp3* ou *!toaudio* — extrai o áudio de uma mídia respondida',
-                        '*!letra [artista - música]* — procura a letra da música',
+                        '*!play [nome/link]* — baixa áudio do YouTube',
+                        '*!video [nome/link]* — baixa vídeo do YouTube',
+                        '*!tomp3* / *!toaudio* — extrai áudio de mídia',
+                        '*!letra [artista - música]* — letra da música',
                         '*!tiktok [link]* — baixa vídeo do TikTok',
                         '*!instagram [link]* — baixa vídeo/reel do Instagram'
+                    ]},
+                    { emoji: '🐾', nome: 'IMAGENS ALEATORIAS', itens: [
+                        '*!cachorro* / *!gato* / *!raposa* / *!pato* — foto aleatória'
                     ]},
                     { emoji: '🧠', nome: 'FERRAMENTAS', itens: [
                         '*!traduzir [idioma] [texto]* — traduz um texto',
@@ -1564,6 +1567,68 @@ module.exports = async (sock, msg, comando, args) => {
             } finally {
                 if (workerOcr) await workerOcr.terminate();
             }
+            break;
+        }
+
+        case 'toimg': {
+            // alias de copiarsticker
+            const bufferWebp = await baixarFigurinhaRespondida(msg);
+            if (!bufferWebp) {
+                return sock.sendMessage(from, { text: "❌ Responda a uma figurinha estática com *!toimg* para convertê-la em imagem." }, { quoted: msg });
+            }
+            const sufixoCopia = `${Date.now()}_${Math.random().toString(36).slice(2)}`;
+            const entradaWebp = path.join(__dirname, `toimg_in_${sufixoCopia}.webp`);
+            const saidaPng = path.join(__dirname, `toimg_out_${sufixoCopia}.png`);
+            try {
+                fs.writeFileSync(entradaWebp, bufferWebp);
+                await rodarFfmpeg(['-y', '-i', entradaWebp, saidaPng]);
+                const bufferPng = fs.readFileSync(saidaPng);
+                await sock.sendMessage(from, { image: bufferPng, caption: "✅ Figurinha convertida em imagem!" }, { quoted: msg });
+            } catch (erro) {
+                console.error('[TOIMG] Erro:', erro.message || erro);
+                await sock.sendMessage(from, { text: "❌ Falha ao converter a figurinha em imagem." }, { quoted: msg });
+            } finally {
+                if (fs.existsSync(entradaWebp)) fs.unlinkSync(entradaWebp);
+                if (fs.existsSync(saidaPng)) fs.unlinkSync(saidaPng);
+            }
+            break;
+        }
+
+        case 'cachorro': {
+            try {
+                const r = await fetch('https://dog.ceo/api/breeds/image/random');
+                const d = await r.json();
+                if (!d || !d.message) throw new Error('sem imagem');
+                await sock.sendMessage(from, { image: { url: d.message }, caption: '🐶 Cachorro aleatório!' }, { quoted: msg });
+            } catch (e) { await sock.sendMessage(from, { text: '❌ Não consegui buscar um cachorro agora.' }, { quoted: msg }); }
+            break;
+        }
+        case 'gato': {
+            try {
+                const r = await fetch('https://api.thecatapi.com/v1/images/search');
+                const d = await r.json();
+                const url = d && d[0] && d[0].url;
+                if (!url) throw new Error('sem imagem');
+                await sock.sendMessage(from, { image: { url }, caption: '🐱 Gato aleatório!' }, { quoted: msg });
+            } catch (e) { await sock.sendMessage(from, { text: '❌ Não consegui buscar um gato agora.' }, { quoted: msg }); }
+            break;
+        }
+        case 'raposa': {
+            try {
+                const r = await fetch('https://randomfox.ca/floof/');
+                const d = await r.json();
+                if (!d || !d.image) throw new Error('sem imagem');
+                await sock.sendMessage(from, { image: { url: d.image }, caption: '🦊 Raposa aleatória!' }, { quoted: msg });
+            } catch (e) { await sock.sendMessage(from, { text: '❌ Não consegui buscar uma raposa agora.' }, { quoted: msg }); }
+            break;
+        }
+        case 'pato': {
+            try {
+                const r = await fetch('https://random-d.uk/api/random');
+                const d = await r.json();
+                if (!d || !d.url) throw new Error('sem imagem');
+                await sock.sendMessage(from, { image: { url: d.url }, caption: '🦆 Pato aleatório!' }, { quoted: msg });
+            } catch (e) { await sock.sendMessage(from, { text: '❌ Não consegui buscar um pato agora.' }, { quoted: msg }); }
             break;
         }
 

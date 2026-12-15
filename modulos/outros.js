@@ -26,15 +26,21 @@ const outrosModulo = async (sock, msg, comando, args, db, salvarDB) => {
                     subtitulo: 'sua identidade no Leicybot',
                     secoes: [
                         { emoji: '👤', nome: 'IDENTIDADE', itens: [
-                            '*!perfil* — seu cartão global (responda alguém para ver o dela)',
-                            '*!setbio [texto]* — altera a biografia do perfil',
-                            '*!setidade [número]* — define sua idade'
+                            '*!perfil* — seu cartão (responda alguém para ver o dela)',
+                            '*!setbio [texto]* — altera a biografia',
+                            '*!setidade [número]* — define sua idade',
+                            '*!setapelido [nome]* — define seu apelido',
+                            '*!setsigno [signo]* — define seu signo',
+                            '*!setaniversario [DD/MM]* — cadastra aniversário',
+                            '*!aniversarios* — lista aniversários do grupo',
+                            '*!meuid* — mostra seu ID'
                         ]},
                         { emoji: '💍', nome: 'CASAMENTO', itens: [
                             'O casamento virtual mora no *!menujogos*',
                             'Comandos: *!casar* · *!aceitar* · *!divorciar*'
                         ]}
-                    ]
+                    ],
+                    rodapeTexto: '*!nivel* mostra seu nível por mensagens'
                 });
                 await sock.sendMessage(from, { text: txtMenuOutros }, { quoted: msg });
                 break;
@@ -53,10 +59,13 @@ const outrosModulo = async (sock, msg, comando, args, db, salvarDB) => {
 
                 const linhasPerfil = [
                     `👤 *Marcador:* @${alvoPerfilId.split('@')[0]}`,
+                    uPerfilAlvo.apelido ? `🏷️ *Apelido:* ${uPerfilAlvo.apelido}` : null,
                     `🎂 *Idade:* ${uPerfilAlvo.idade || "Não informada"}`,
+                    uPerfilAlvo.aniversario ? `🎉 *Aniversário:* ${uPerfilAlvo.aniversario}` : null,
+                    uPerfilAlvo.signo ? `♈ *Signo:* ${uPerfilAlvo.signo}` : null,
                     `💍 *Estado civil:* ${uPerfilAlvo.estado_civil || "Solteiro(a)"}`,
                     `📝 *Biografia:* ${uPerfilAlvo.bio || "Sem bio definida."}`
-                ];
+                ].filter(Boolean);
 
                 // Resumo do RPG (só aparece se a pessoa tem personagem). Qualquer falha aqui é ignorada
                 // pra nunca quebrar o !perfil.
@@ -97,6 +106,53 @@ const outrosModulo = async (sock, msg, comando, args, db, salvarDB) => {
                 salvarDB(db);
                 await sock.sendMessage(from, { text: `✅ *Idade definida para ${novaIdade} anos!*` }, { quoted: msg });
                 break;
+            }
+
+            case 'setapelido': {
+                const ap = args.join(' ').trim();
+                if (!ap) return sock.sendMessage(from, { text: '❌ Uso: *!setapelido [apelido]*' }, { quoted: msg });
+                if (ap.length > 25) return sock.sendMessage(from, { text: '❌ Apelido muito longo (máx 25 caracteres).' }, { quoted: msg });
+                u.apelido = ap; salvarDB(db);
+                return sock.sendMessage(from, { text: `✅ Apelido definido para *${ap}*.` }, { quoted: msg });
+            }
+
+            case 'setsigno': {
+                const s = args.join(' ').trim().toLowerCase();
+                const validos = ['aries','touro','gemeos','gêmeos','cancer','câncer','leao','leão','virgem','libra','escorpiao','escorpião','sagitario','sagitário','capricornio','capricórnio','aquario','aquário','peixes'];
+                if (!s || !validos.includes(s)) return sock.sendMessage(from, { text: '❌ Uso: *!setsigno [signo]* — ex: `!setsigno leao`' }, { quoted: msg });
+                u.signo = s; salvarDB(db);
+                return sock.sendMessage(from, { text: `✅ Signo definido para *${s}*.` }, { quoted: msg });
+            }
+
+            case 'setaniversario': {
+                const m = args.join(' ').trim().match(/(\d{1,2})[\/\-.](\d{1,2})/);
+                if (!m) return sock.sendMessage(from, { text: '❌ Uso: *!setaniversario DD/MM* — ex: `!setaniversario 21/03`' }, { quoted: msg });
+                const d = String(m[1]).padStart(2,'0'); const mo = String(m[2]).padStart(2,'0');
+                const dia = +m[1], mes = +m[2];
+                if (dia < 1 || dia > 31 || mes < 1 || mes > 12) return sock.sendMessage(from, { text: '❌ Data inválida.' }, { quoted: msg });
+                u.aniversario = `${d}/${mo}`; salvarDB(db);
+                return sock.sendMessage(from, { text: `🎂 Aniversário definido para *${d}/${mo}*.` }, { quoted: msg });
+            }
+
+            case 'aniversarios': {
+                // lista aniversariantes do grupo (dos que têm aniversario cadastrado)
+                if (!from.endsWith('@g.us')) return sock.sendMessage(from, { text: '❌ Use este comando em um grupo.' }, { quoted: msg });
+                try {
+                    const meta = await sock.groupMetadata(from);
+                    const ids = meta.participants.map(p => p.id);
+                    const lista = ids.map(id => ({ id, u: db.usuarios[id] })).filter(x => x.u && x.u.aniversario);
+                    if (!lista.length) return sock.sendMessage(from, { text: '📭 Ninguém cadastrou aniversário ainda. Use *!setaniversario DD/MM*.' }, { quoted: msg });
+                    lista.sort((a,b) => {
+                        const [da,ma]=a.u.aniversario.split('/').map(Number); const [dbb,mb]=b.u.aniversario.split('/').map(Number);
+                        return (ma*100+da) - (mb*100+dbb);
+                    });
+                    const linhas = lista.map(x => `🎂 @${x.id.split('@')[0]} — ${x.u.aniversario}`).join('\n');
+                    return sock.sendMessage(from, { text: `🎉 *ANIVERSÁRIOS DO GRUPO*\n\n${linhas}`, mentions: lista.map(x=>x.id) }, { quoted: msg });
+                } catch (e) { return sock.sendMessage(from, { text: '❌ Erro ao listar aniversários.' }, { quoted: msg }); }
+            }
+
+            case 'meuid': {
+                return sock.sendMessage(from, { text: `🆔 Seu ID: ${sender}` }, { quoted: msg });
             }
 
             default:
