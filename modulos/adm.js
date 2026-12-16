@@ -72,6 +72,7 @@ module.exports = async (sock, msg, comando, args, db, salvarDB, possuiPermissaoC
             antiflood: null,
             modolento: null,
             fechado_ate: null,
+            economia: true,
             comandos_bloqueados: [],
             regras: "Nenhuma regra definida ainda pelo comando !setregras.",
             bv_ativo: "bv1",
@@ -87,6 +88,7 @@ module.exports = async (sock, msg, comando, args, db, salvarDB, possuiPermissaoC
     if (gConfig.modolento === undefined) gConfig.modolento = null;
     if (gConfig.fechado_ate === undefined) gConfig.fechado_ate = null;
     if (!gConfig.comandos_bloqueados) gConfig.comandos_bloqueados = [];
+    if (gConfig.economia === undefined) gConfig.economia = true;
 
     switch (comando) {
         case 'menuadm': {
@@ -119,6 +121,7 @@ module.exports = async (sock, msg, comando, args, db, salvarDB, possuiPermissaoC
                         '*!modolento [seg]* — 1 mensagem a cada X segundos'
                     ]},
                     { emoji: '⚙️', nome: 'GRUPO', itens: [
+                        '*!economia [on/off]* — liga/desliga golds e bônus diário',
                         '*!fechar [seg]* — fecha o chat por um tempo (reabre sozinho)',
                         '*!grupo [abrir/fechar]* — fecha/abre sem prazo definido',
                         '*!bloquearcmd [comando]* — bloqueia um comando só neste grupo',
@@ -363,6 +366,7 @@ module.exports = async (sock, msg, comando, args, db, salvarDB, possuiPermissaoC
         case 'config': {
             const statusOnOff = (v) => v ? "🟢 ON" : "🔴 OFF";
             let txtConfig = `⚙️ *CONFIGURAÇÕES DESTE GRUPO*\n\n`;
+            txtConfig += ` • Economia/Golds: ${statusOnOff(gConfig.economia !== false)}\n`;
             txtConfig += ` • Boas-vindas: ${statusOnOff(gConfig.boasvindas)} (modelo ativo: ${gConfig.bv_ativo})\n`;
             txtConfig += ` • Antilink: ${statusOnOff(gConfig.antilink)}\n`;
             txtConfig += ` • Antilink Hard (ban): ${statusOnOff(gConfig.antilink2)}\n`;
@@ -443,6 +447,15 @@ module.exports = async (sock, msg, comando, args, db, salvarDB, possuiPermissaoC
             gConfig.fakes = args[0] === 'on';
             salvarDB(db);
             await sock.sendMessage(from, { text: `🌐 Bloqueio automático de DDI estrangeiro definido como: *${args[0].toUpperCase()}*.` }, { quoted: msg });
+            break;
+        }
+
+        case 'economia':
+        case 'modogold': {
+            if (!args[0] || (args[0] !== 'on' && args[0] !== 'off')) return sock.sendMessage(from, { text: "🌊 Use: *!economia on* ou *!economia off* (também funciona *!modogold*). Isso liga/desliga os comandos de gold e o bônus diário neste grupo." }, { quoted: msg });
+            gConfig.economia = args[0] === 'on';
+            salvarDB(db);
+            await sock.sendMessage(from, { text: `🪙 Modo economia/golds definido como: *${args[0].toUpperCase()}* neste grupo.${args[0] === 'off' ? '\nOs comandos de economia e o bônus diário ficarão desativados aqui.' : ''}` }, { quoted: msg });
             break;
         }
 
