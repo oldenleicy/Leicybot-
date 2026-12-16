@@ -117,6 +117,7 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
                     antiflood: null,      // { max, intervalo, acao: 'mute' }
                     modolento: null,      // segundos entre mensagens, ou null = desligado
                     fechado_ate: null,    // timestamp de expiração do !fechar temporizado
+                    economia: true,       // modo economia/golds ativo no grupo
                     comandos_bloqueados: [],
                     regras: "Nenhuma regra definida ainda pelo comando !setregras.",
                     bv_ativo: "bv1",
@@ -133,6 +134,7 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
             if (gConfig.modolento === undefined) gConfig.modolento = null;
             if (gConfig.fechado_ate === undefined) gConfig.fechado_ate = null;
             if (!gConfig.comandos_bloqueados) gConfig.comandos_bloqueados = [];
+            if (gConfig.economia === undefined) gConfig.economia = true;
 
             // Reabertura automática do !fechar temporizado — checa em toda mensagem.
             // Zera a flag ANTES de chamar a API pra não repetir a reabertura se
@@ -321,8 +323,9 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
             }
 
             // Bônus diário automático — primeira mensagem do dia que NÃO é comando
+            const economiaAtiva = db?.config_bot?.economia !== false && !(isGroup && gConfig && gConfig.economia === false);
             const hojeDataBonus = obterDataMaputo();
-            if (u.ultimo_bonus_diario !== hojeDataBonus) {
+            if (economiaAtiva && u.ultimo_bonus_diario !== hojeDataBonus) {
                 u.ultimo_bonus_diario = hojeDataBonus;
                 u.golds = (u.golds || 0) + 20;
                 salvarDB(db);
@@ -445,12 +448,18 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
         // ECONOMIA (v2: + roleta, slots, apostar, dados, pescar, raspadinha, roubar, revidar, emprestar, investir, resgatar)
         const cmdsEconomia = ['menugold', 'gold', 'saldo', 'carteira', 'trabalhar', 'minerar', 'assaltar', 'banco', 'pagar', 'rankgold', 'loja', 'comprar', 'vendertitulo', 'apresentacao', 'roleta', 'slots', 'apostar', 'dados', 'pescar', 'raspadinha', 'roubar', 'revidar', 'emprestar', 'investir', 'resgatar', 'mendigar', 'extrato', 'poupar', 'tirarpoupanca', 'parouimpar', 'maioroumenor', 'crash', 'cavalo', 'loteria', 'doar', 'cassino'];
         if (cmdsEconomia.includes(comandoUnico)) {
+            if (db?.config_bot?.economia === false && sender !== DONO_OFICIAL) {
+                return sock.sendMessage(from, { text: '🪙 A economia/golds está *desativada globalmente* pelo dono no momento.' }, { quoted: msg });
+            }
+            if (isGroup && gConfig && gConfig.economia === false && sender !== DONO_OFICIAL) {
+                return sock.sendMessage(from, { text: '🪙 A economia/golds está *desativada* neste grupo. Um admin pode ligar com *!economia on*.' }, { quoted: msg });
+            }
             const executarEconomia = economiaModulo.economiaModulo || economiaModulo.default || economiaModulo;
             return await executarEconomia(sock, msg, comandoUnico, argumentos, db, salvarDB);
         }
 
         // ADM (v2: + fechar, mutar, antimidia, antipalavra, antiflood, modolento, inativos, bloquearcmd, config, limparmsg)
-        const cmdsAdm = ['menuadm', 'ban', 'kick', 'promover', 'rebaixar', 'antilink', 'antilink2', 'fakes', 'grupo', 'limpar', 'marcar', 'adms', 'setregras', 'regras', 'setwelcome1', 'setwelcome2', 'setwelcome3', 'bv1', 'bv2', 'bv3', 'atividade', 'online', 'boasvindas', 'adv', 'fechar', 'mutar', 'antimidia', 'antipalavra', 'antiflood', 'modolento', 'inativos', 'bloquearcmd', 'config', 'limparmsg', 'antiimagem','antivideo','antiaudio','antisticker','antidocumento','antitag','advertencias','limparadv','perdoar','linkgp','revogarlink','setnomegp','setdescgp','fotogp','infogrupo','donodogrupo','totag','kickme'];
+        const cmdsAdm = ['menuadm', 'ban', 'kick', 'promover', 'rebaixar', 'antilink', 'antilink2', 'fakes', 'grupo', 'limpar', 'marcar', 'adms', 'setregras', 'regras', 'setwelcome1', 'setwelcome2', 'setwelcome3', 'bv1', 'bv2', 'bv3', 'atividade', 'online', 'boasvindas', 'adv', 'fechar', 'mutar', 'antimidia', 'antipalavra', 'antiflood', 'modolento', 'inativos', 'bloquearcmd', 'config', 'limparmsg', 'antiimagem','antivideo','antiaudio','antisticker','antidocumento','antitag','advertencias','limparadv','perdoar','linkgp','revogarlink','setnomegp','setdescgp','fotogp','infogrupo','donodogrupo','totag','kickme','economia','modogold'];
         if (cmdsAdm.includes(comandoUnico)) {
             const executarAdm = admModulo.admModulo || admModulo.default || admModulo;
             return await executarAdm(sock, msg, comandoUnico, argumentos, db, salvarDB, possuiPermissaoComando);
@@ -460,6 +469,14 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
         // v2: + topbeijos, topabracos, casaldomes)
         const cmdsDiversao = ['menujogos', 'duelo', 'casar', 'aceitar', 'divorciar', 'beijar', 'bater', 'abracar', 'gado', 'gostoso', 'curiosidade', 'topbeijos', 'topabracos', 'casaldomes'];
         if (cmdsDiversao.includes(comandoUnico)) {
+            if (comandoUnico === 'duelo') {
+                if (db?.config_bot?.economia === false && sender !== DONO_OFICIAL) {
+                    return sock.sendMessage(from, { text: '🪙 A economia/golds está *desativada globalmente* pelo dono no momento.' }, { quoted: msg });
+                }
+                if (isGroup && gConfig && gConfig.economia === false && sender !== DONO_OFICIAL) {
+                    return sock.sendMessage(from, { text: '🪙 A economia/golds está *desativada* neste grupo. Um admin pode ligar com *!economia on*.' }, { quoted: msg });
+                }
+            }
             const executarDiversao = diversaoModulo.diversaoModulo || diversaoModulo.default || diversaoModulo;
             return await executarDiversao(sock, msg, comandoUnico, argumentos, db, salvarDB);
         }
@@ -509,7 +526,7 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
         }
 
         // DONO ('ligar' adicionado como par do '!desligar'; v2: + ping, backup, listagrupos, estatisticas)
-        const cmdsDono = ['menudono', 'manutencao', 'burlar', 'desativarcmd', 'ativarcmd', 'addgold', 'remgold', 'addcelestial', 'setfoto', 'nomebot', 'limpardb', 'transmitir', 'reiniciar', 'desligar', 'ligar', 'criartitulo', 'dartitulo', 'removoertitulo', 'concederpermissao', 'removerpermissao', 'ping', 'backup', 'zipbot', 'listagrupos', 'estatisticas', 'migrarv2', 'mesclarusuario', 'zerar', 'apagar', 'banuser', 'unbanuser', 'banlist', 'say', 'logs', 'statusbot'];
+        const cmdsDono = ['menudono', 'manutencao', 'burlar', 'desativarcmd', 'ativarcmd', 'addgold', 'remgold', 'addcelestial', 'setfoto', 'nomebot', 'limpardb', 'transmitir', 'reiniciar', 'desligar', 'ligar', 'criartitulo', 'dartitulo', 'removoertitulo', 'concederpermissao', 'removerpermissao', 'ping', 'backup', 'zipbot', 'listagrupos', 'estatisticas', 'migrarv2', 'mesclarusuario', 'zerar', 'apagar', 'banuser', 'unbanuser', 'banlist', 'say', 'logs', 'statusbot', 'economiaglobal', 'modogoldglobal'];
         if (cmdsDono.includes(comandoUnico)) {
             if (sender !== DONO_OFICIAL) {
                 return sock.sendMessage(from, { text: "❌ *ACESSO NEGADO:* Restrito ao meu criador oficial *Olden*! 👑" }, { quoted: msg });

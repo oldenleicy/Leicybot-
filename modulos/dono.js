@@ -103,6 +103,7 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
                 secoes: [
                     { emoji: '💻', nome: 'SISTEMA', itens: [
                         '*!manutencao on/off* — ativa ou desativa a manutenção global',
+                        '*!economiaglobal on/off* — liga/desliga golds e bônus diário em todos os grupos',
                         '*!desativarcmd [nome]* / *!ativarcmd [nome]* — bane/reativa comando',
                         '*!reiniciar* — reinicia o processo',
                         '*!desligar* / *!ligar* — pausa ou retoma o bot',
@@ -271,6 +272,18 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
             db.config_bot.manutencao = args[0] === 'on';
             salvarDB(db);
             await sock.sendMessage(from, { text: `⚙️ *PAINEL SUPREMO:* Modo manutenção definido como: *${args[0].toUpperCase()}*.` }, { quoted: msg });
+            break;
+        }
+
+        case 'economiaglobal':
+        case 'modogoldglobal': {
+            if (!args[0] || (args[0] !== 'on' && args[0] !== 'off')) {
+                return sock.sendMessage(from, { text: "🪙 Use: *!economiaglobal on* ou *!economiaglobal off* (alias: *!modogoldglobal*).\nLiga/desliga economia/golds e bônus diário em *todos* os grupos." }, { quoted: msg });
+            }
+            if (!db.config_bot) db.config_bot = { pausado: false, manutencao: false };
+            db.config_bot.economia = args[0] === 'on';
+            salvarDB(db);
+            await sock.sendMessage(from, { text: `🪙 *ECONOMIA GLOBAL:* *${args[0].toUpperCase()}*.${args[0] === 'off' ? '\nComandos de gold e bônus diário desativados em todos os grupos.' : '\nEconomia liberada globalmente (grupos ainda podem desligar localmente com !economia off).'} ` }, { quoted: msg });
             break;
         }
 
