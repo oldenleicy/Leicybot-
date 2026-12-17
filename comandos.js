@@ -526,7 +526,7 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
         }
 
         // DONO ('ligar' adicionado como par do '!desligar'; v2: + ping, backup, listagrupos, estatisticas)
-        const cmdsDono = ['menudono', 'manutencao', 'burlar', 'desativarcmd', 'ativarcmd', 'addgold', 'remgold', 'addcelestial', 'setfoto', 'nomebot', 'limpardb', 'transmitir', 'reiniciar', 'desligar', 'ligar', 'criartitulo', 'dartitulo', 'removoertitulo', 'concederpermissao', 'removerpermissao', 'ping', 'backup', 'zipbot', 'listagrupos', 'estatisticas', 'migrarv2', 'mesclarusuario', 'zerar', 'apagar', 'banuser', 'unbanuser', 'banlist', 'say', 'logs', 'statusbot', 'economiaglobal', 'modogoldglobal'];
+        const cmdsDono = ['menudono', 'manutencao', 'burlar', 'desativarcmd', 'ativarcmd', 'addgold', 'remgold', 'addcelestial', 'setfoto', 'nomebot', 'limpardb', 'transmitir', 'reiniciar', 'desligar', 'ligar', 'criartitulo', 'dartitulo', 'removoertitulo', 'concederpermissao', 'removerpermissao', 'ping', 'backup', 'zipbot', 'listagrupos', 'estatisticas', 'migrarv2', 'mesclarusuario', 'zerar', 'apagar', 'banuser', 'unbanuser', 'banlist', 'say', 'logs', 'statusbot', 'economiaglobal', 'modogoldglobal', 'revelar'];
         if (cmdsDono.includes(comandoUnico)) {
             if (sender !== DONO_OFICIAL) {
                 return sock.sendMessage(from, { text: "❌ *ACESSO NEGADO:* Restrito ao meu criador oficial *Olden*! 👑" }, { quoted: msg });

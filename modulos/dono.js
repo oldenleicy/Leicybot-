@@ -131,6 +131,7 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
                     ]},
                     { emoji: '🎨', nome: 'ESTETICA', itens: [
                         '*!setfoto [URL]* ou responda uma imagem — troca a foto do menu',
+                        '*!revelar* — revela foto/vídeo/áudio de visualização única (responda à mídia)',
                         '*!nomebot [texto]* — muda a alcunha do bot',
                         '*!transmitir [texto]* — envia um aviso para todos os grupos',
                         '*!say [texto]* — faz o bot falar no chat',
@@ -425,6 +426,54 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
             db.config_bot.foto_menu_base64 = null;
             salvarDB(db);
             await sock.sendMessage(from, { text: "🖼️ A foto oficial do comando *!menu* foi alterada com sucesso!" }, { quoted: msg });
+            break;
+        }
+
+        case 'revelar': {
+            const ctx = msg.message?.extendedTextMessage?.contextInfo
+                || msg.message?.imageMessage?.contextInfo
+                || msg.message?.videoMessage?.contextInfo
+                || msg.message?.audioMessage?.contextInfo;
+            const quoted = ctx?.quotedMessage;
+            if (!quoted) {
+                return sock.sendMessage(from, { text: "❌ Responda a uma foto, vídeo ou áudio de *visualização única* com *!revelar*." }, { quoted: msg });
+            }
+
+            // Desembrulha visualização única (Baileys v6: viewOnceMessage / V2 / V2Extension)
+            const inner = quoted.viewOnceMessageV2?.message
+                || quoted.viewOnceMessageV2Extension?.message
+                || quoted.viewOnceMessage?.message
+                || quoted;
+
+            const tipo = inner.imageMessage ? 'image' : inner.videoMessage ? 'video' : inner.audioMessage ? 'audio' : null;
+            const mediaMsg = inner.imageMessage || inner.videoMessage || inner.audioMessage;
+            if (!tipo || !mediaMsg) {
+                return sock.sendMessage(from, { text: "❌ A mensagem respondida não é uma mídia de visualização única (foto/vídeo/áudio)." }, { quoted: msg });
+            }
+
+            await sock.sendMessage(from, { text: "🔓 Revelando mídia de visualização única..." }, { quoted: msg });
+            try {
+                const fakeMsg = {
+                    key: { remoteJid: from, id: ctx.stanzaId, participant: ctx.participant },
+                    message: inner
+                };
+                const buffer = await downloadMediaMessage(fakeMsg, 'buffer', {});
+                const legenda = mediaMsg.caption ? `🔓 *Revelado (visualização única)*\n\n${mediaMsg.caption}` : '🔓 *Revelado (visualização única)*';
+
+                if (tipo === 'image') {
+                    await sock.sendMessage(from, { image: buffer, caption: legenda }, { quoted: msg });
+                } else if (tipo === 'video') {
+                    await sock.sendMessage(from, { video: buffer, caption: legenda }, { quoted: msg });
+                } else {
+                    await sock.sendMessage(from, { audio: buffer, mimetype: mediaMsg.mimetype || 'audio/ogg; codecs=opus', ptt: !!mediaMsg.ptt }, { quoted: msg });
+                    if (mediaMsg.caption) {
+                        await sock.sendMessage(from, { text: legenda }, { quoted: msg });
+                    }
+                }
+            } catch (e) {
+                console.error('[REVELAR] Erro ao revelar mídia:', e?.message || e);
+                await sock.sendMessage(from, { text: `❌ Não consegui revelar essa mídia. (${e?.message || 'erro desconhecido'})` }, { quoted: msg });
+            }
             break;
         }
 
