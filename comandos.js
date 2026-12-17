@@ -18,6 +18,7 @@ const jogosModulo = require('./modulos/jogos');
 const rpgModulo = require('./modulos/rpg');
 const utilidadesModulo = require('./modulos/utilidades');
 const socialModulo = require('./modulos/social');
+const mensagensCache = require('./modulos/mensagensCache');
 
 const DONO_OFICIAL = '258877080511@s.whatsapp.net';
 
@@ -66,6 +67,9 @@ function executarNaFila(sender, tarefa) {
 
 const lidarComComando = async (sock, msg, db, salvarDB) => {
     if (!msg.message) return;
+    // Guarda o original (com as chaves de mídia reais) para comandos que
+    // precisam recuperar citações sem mediaKey, como !revelar.
+    mensagensCache.guardar(msg);
     const sender = resolverIdentidade(msg.key);
     return executarNaFila(sender, () => processarMensagem(sock, msg, db, salvarDB, sender));
 };

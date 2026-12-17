@@ -1,6 +1,7 @@
 const criarUsuarioPadrao = require('./usuarioPadrao');
 const { resolverIdentidade, obterAlvo } = require('./jidUtils');
 const { downloadMediaMessage } = require('@whiskeysockets/baileys');
+const mensagensCache = require('./mensagensCache');
 const Estilo = require('../estilo');
 
 // Detecta se a mensagem usou @menção explícita (em vez de responder/reply).
@@ -443,25 +444,91 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
             const destino = args[0] === '0' ? DONO_OFICIAL : from;
             const noPrivado = destino === DONO_OFICIAL && from !== DONO_OFICIAL;
 
-            // Desembrulha visualização única (Baileys v6: viewOnceMessage / V2 / V2Extension)
-            const inner = quoted.viewOnceMessageV2?.message
-                || quoted.viewOnceMessageV2Extension?.message
-                || quoted.viewOnceMessage?.message
-                || quoted;
+            // Desembrulha wrappers de visualização única/efêmera.
+            const desembrulhar = (conteudo) => {
+                let atual = conteudo;
+                for (let i = 0; i < 4 && atual; i++) {
+                    const dentro = atual.viewOnceMessageV2?.message
+                        || atual.viewOnceMessageV2Extension?.message
+                        || atual.viewOnceMessage?.message
+                        || atual.ephemeralMessage?.message
+                        || atual.documentWithCaptionMessage?.message;
+                    if (!dentro) break;
+                    atual = dentro;
+                }
+                return atual;
+            };
+            const extrairMidia = (conteudo) => {
+                const c = desembrulhar(conteudo);
+                if (!c) return {};
+                if (c.imageMessage) return { tipo: 'image', media: c.imageMessage };
+                if (c.videoMessage) return { tipo: 'video', media: c.videoMessage };
+                if (c.audioMessage) return { tipo: 'audio', media: c.audioMessage };
+                return {};
+            };
+            const temChaveMidia = (m) => {
+                const k = m?.mediaKey;
+                if (!k) return false;
+                if (typeof k === 'string' || Array.isArray(k)) return k.length > 0;
+                if (k.data && Array.isArray(k.data)) return k.data.length > 0;
+                if (typeof k.length === 'number') return k.length > 0;
+                if (typeof k.byteLength === 'number') return k.byteLength > 0;
+                return false;
+            };
 
-            const tipo = inner.imageMessage ? 'image' : inner.videoMessage ? 'video' : inner.audioMessage ? 'audio' : null;
-            const mediaMsg = inner.imageMessage || inner.videoMessage || inner.audioMessage;
-            if (!tipo || !mediaMsg) {
+            const citado = extrairMidia(quoted);
+            // O WhatsApp passou a mandar a citação de visualização única sem
+            // mediaKey. Recuperamos o WAMessage original recebido recentemente
+            // (que tem a chave real) usando o stanzaId da citação.
+            const original = mensagensCache.obter(ctx?.stanzaId);
+            const originalMidia = original ? extrairMidia(original.message) : {};
+
+            let escolhida;
+            let mensagemOrigem;
+            if (originalMidia.tipo && temChaveMidia(originalMidia.media)) {
+                escolhida = originalMidia;
+                mensagemOrigem = original;
+            } else if (citado.tipo && temChaveMidia(citado.media)) {
+                escolhida = citado;
+                mensagemOrigem = {
+                    key: { remoteJid: from, id: ctx.stanzaId, participant: ctx.participant },
+                    message: desembrulhar(quoted)
+                };
+            } else if (citado.tipo) {
+                escolhida = citado;
+                mensagemOrigem = null;
+            } else if (originalMidia.tipo) {
+                escolhida = originalMidia;
+                mensagemOrigem = original;
+            } else {
                 return sock.sendMessage(from, { text: "❌ A mensagem respondida não é uma mídia de visualização única (foto/vídeo/áudio)." }, { quoted: msg });
             }
 
+            if (!mensagemOrigem || !temChaveMidia(escolhida.media)) {
+                return sock.sendMessage(from, { text: "❌ Não consegui revelar: o WhatsApp entregou essa visualização única sem a chave da mídia (mediaKey vazia) e o original não está disponível. Isso ocorre quando a mídia só chegou como aviso/stub para este dispositivo ou foi enviada pela mesma conta." }, { quoted: msg });
+            }
+
+            const tipo = escolhida.tipo;
+            const mediaMsg = escolhida.media;
             await sock.sendMessage(from, { text: noPrivado ? "🔓 Revelando mídia... vou enviar no seu PV." : "🔓 Revelando mídia de visualização única..." }, { quoted: msg });
             try {
-                const fakeMsg = {
-                    key: { remoteJid: from, id: ctx.stanzaId, participant: ctx.participant },
-                    message: inner
+                const conteudoOriginal = desembrulhar(mensagemOrigem.message);
+                const conteudoFonte = {
+                    ...conteudoOriginal,
+                    ...(mensagemOrigem.message?.messageContextInfo && !conteudoOriginal?.messageContextInfo
+                        ? { messageContextInfo: mensagemOrigem.message.messageContextInfo }
+                        : {})
                 };
-                const buffer = await downloadMediaMessage(fakeMsg, 'buffer', {});
+                const fakeMsg = {
+                    key: mensagemOrigem.key || { remoteJid: from, id: ctx.stanzaId, participant: ctx.participant },
+                    message: conteudoFonte
+                };
+                const buffer = await downloadMediaMessage(
+                    fakeMsg,
+                    'buffer',
+                    {},
+                    { logger: undefined, reuploadRequest: sock.updateMediaMessage }
+                );
                 const legenda = mediaMsg.caption ? `🔓 *Revelado (visualização única)*\n\n${mediaMsg.caption}` : '🔓 *Revelado (visualização única)*';
                 const opts = noPrivado ? {} : { quoted: msg };
 
@@ -477,7 +544,12 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
                 }
             } catch (e) {
                 console.error('[REVELAR] Erro ao revelar mídia:', e?.message || e);
-                await sock.sendMessage(from, { text: `❌ Não consegui revelar essa mídia. (${e?.message || 'erro desconhecido'})` }, { quoted: msg });
+                const semChave = /empty media key/i.test(e?.message || '');
+                await sock.sendMessage(from, {
+                    text: semChave
+                        ? "❌ Não consegui revelar: a mídia original não tem a chave de descriptografia disponível neste dispositivo (limitação do WhatsApp para visualização única)."
+                        : `❌ Não consegui revelar essa mídia. (${e?.message || 'erro desconhecido'})`
+                }, { quoted: msg });
             }
             break;
         }
