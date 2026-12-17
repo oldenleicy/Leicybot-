@@ -805,7 +805,7 @@ module.exports = {
             modogold: { t: 'MODO GOLD', e: '🪙', d: 'Alias de !economia on/off.', u: '!modogold off' },
             economiaglobal: { t: 'ECONOMIA GLOBAL', e: '🪙', d: 'Liga/desliga a economia/golds e o bônus diário em todos os grupos (dono).', u: '!economiaglobal off' },
             modogoldglobal: { t: 'MODO GOLD GLOBAL', e: '🪙', d: 'Alias de !economiaglobal on/off (dono).', u: '!modogoldglobal on' },
-            revelar: { t: 'REVELAR', e: '🔓', d: 'Revela uma foto, vídeo ou áudio enviado em visualização única (responda à mídia com o comando). Dono.', u: '!revelar' },
+            revelar: { t: 'REVELAR', e: '🔓', d: 'Revela uma foto, vídeo ou áudio enviado em visualização única. Responda à mídia com o comando. Use !revelar 0 para receber no PV. (Dono)', u: '!revelar (ou !revelar 0)' },
             advertencias: { t: 'ADVERTENCIAS', e: '⚠️', d: 'Mostra advertências de um membro.', u: '!advertencias @membro' },
             limparadv: { t: 'LIMPAR ADV', e: '🧹', d: 'Limpa advertências de um membro.', u: '!limparadv @membro' },
             perdoar: { t: 'PERDOAR', e: '🕊️', d: 'Remove 1 advertência de um membro.', u: '!perdoar @membro' },

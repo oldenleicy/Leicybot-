@@ -131,7 +131,7 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
                     ]},
                     { emoji: '🎨', nome: 'ESTETICA', itens: [
                         '*!setfoto [URL]* ou responda uma imagem — troca a foto do menu',
-                        '*!revelar* — revela foto/vídeo/áudio de visualização única (responda à mídia)',
+                        '*!revelar* — revela mídia de visualização única (use *!revelar 0* p/ enviar no PV)',
                         '*!nomebot [texto]* — muda a alcunha do bot',
                         '*!transmitir [texto]* — envia um aviso para todos os grupos',
                         '*!say [texto]* — faz o bot falar no chat',
@@ -436,8 +436,12 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
                 || msg.message?.audioMessage?.contextInfo;
             const quoted = ctx?.quotedMessage;
             if (!quoted) {
-                return sock.sendMessage(from, { text: "❌ Responda a uma foto, vídeo ou áudio de *visualização única* com *!revelar*." }, { quoted: msg });
+                return sock.sendMessage(from, { text: "❌ Responda a uma foto, vídeo ou áudio de *visualização única* com *!revelar* (ou *!revelar 0* para receber no PV)." }, { quoted: msg });
             }
+
+            // !revelar 0 = envia no privado do dono; !revelar = envia no chat atual
+            const destino = args[0] === '0' ? DONO_OFICIAL : from;
+            const noPrivado = destino === DONO_OFICIAL && from !== DONO_OFICIAL;
 
             // Desembrulha visualização única (Baileys v6: viewOnceMessage / V2 / V2Extension)
             const inner = quoted.viewOnceMessageV2?.message
@@ -451,7 +455,7 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
                 return sock.sendMessage(from, { text: "❌ A mensagem respondida não é uma mídia de visualização única (foto/vídeo/áudio)." }, { quoted: msg });
             }
 
-            await sock.sendMessage(from, { text: "🔓 Revelando mídia de visualização única..." }, { quoted: msg });
+            await sock.sendMessage(from, { text: noPrivado ? "🔓 Revelando mídia... vou enviar no seu PV." : "🔓 Revelando mídia de visualização única..." }, { quoted: msg });
             try {
                 const fakeMsg = {
                     key: { remoteJid: from, id: ctx.stanzaId, participant: ctx.participant },
@@ -459,15 +463,16 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
                 };
                 const buffer = await downloadMediaMessage(fakeMsg, 'buffer', {});
                 const legenda = mediaMsg.caption ? `🔓 *Revelado (visualização única)*\n\n${mediaMsg.caption}` : '🔓 *Revelado (visualização única)*';
+                const opts = noPrivado ? {} : { quoted: msg };
 
                 if (tipo === 'image') {
-                    await sock.sendMessage(from, { image: buffer, caption: legenda }, { quoted: msg });
+                    await sock.sendMessage(destino, { image: buffer, caption: legenda }, opts);
                 } else if (tipo === 'video') {
-                    await sock.sendMessage(from, { video: buffer, caption: legenda }, { quoted: msg });
+                    await sock.sendMessage(destino, { video: buffer, caption: legenda }, opts);
                 } else {
-                    await sock.sendMessage(from, { audio: buffer, mimetype: mediaMsg.mimetype || 'audio/ogg; codecs=opus', ptt: !!mediaMsg.ptt }, { quoted: msg });
+                    await sock.sendMessage(destino, { audio: buffer, mimetype: mediaMsg.mimetype || 'audio/ogg; codecs=opus', ptt: !!mediaMsg.ptt }, opts);
                     if (mediaMsg.caption) {
-                        await sock.sendMessage(from, { text: legenda }, { quoted: msg });
+                        await sock.sendMessage(destino, { text: legenda }, opts);
                     }
                 }
             } catch (e) {
