@@ -712,14 +712,23 @@ module.exports = {
             infiltrado: `∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼
 🛰️ 「 𝗚𝗨𝗜𝗔: !INFILTRADO 」
 ∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼
-💧 *O que é?* Um jogo social de dedução em grupo, inspirado em Among Us. A nave é comandada pela IA *Leicy*. De 3 a 5 jogadores são sorteados como *impostores* em segredo (avisados no PV); o resto vira tripulação com cargos e poderes próprios.
-🌊 *Como jogar:* \`!infiltrado criar\` abre o lobby, \`!infiltrado entrar\` embarca e \`!infiltrado iniciar [1-3]\` começa uma viagem de 1 a 3 dias. Mínimo de 7 jogadores.
-🕵️ *Impostores:* \`!infiltrado sabotar <sistema>\`, \`!infiltrado matar @alvo\`, \`!infiltrado armar @alvo\` e \`!infiltrado tarefa\` (falsa). Eles cooperam entre si e precisam manter o disfarce no grupo.
-🧑‍🚀 *Tripulação:* cumpra \`!infiltrado tarefa\`, repare sabotagens com \`!infiltrado reparar <sistema>\` e use o poder do seu cargo (detetive, médico, guarda, engenheiro, cientista, piloto, comunicador, mecânico ou tripulante). Todos podem enviar 1 \`!infiltrado transmitir <texto>\` anônima; o Comunicador tem 3.
-🗳️ *Acusações:* \`!infiltrado acusar @alvo [motivo]\` abre uma assembleia; todos votam com \`!infiltrado votar @alvo\` ou \`!infiltrado votar pular\`. Acusar um inocente rende 1 marca — 3 marcas expulsam quem acusou.
-⚖️ *Janela obrigatória:* no meio da viagem, TODO MUNDO vivo precisa acusar alguém, inclusive os impostores. Quem ficar em silêncio leva marca.
-🏁 *Vitória:* a tripulação vence expulsando todos os impostores ou concluindo as tarefas; os impostores vencem superando a tripulação em número, zerando a integridade da nave ou sobrevivendo até o fim do tempo.
-📊 Use \`!infiltrado status\` para o painel público (sem revelar cargos).`,
+💧 *O que é?* Jogo social de dedução (estilo Among Us). A IA *Leicy* comanda a nave. 3 a 5 impostores são sorteados em segredo; o resto é tripulação com cargos.
+🌊 *Lobby:* \`!infiltrado criar\`, \`!infiltrado entrar\`, \`!infiltrado iniciar [1-3]\` (mín. 7).
+🎭 *Ação livre:* \`!inf <o que você faz>\` (grupo ou PV). A Leicy interpreta.
+Ex.: \`!inf vou ao armazém pegar comida e cozinhar na cafeteria\`
+Ex.: \`!inf vou à elétrica reparar as luzes\`
+🧑‍🚀 *Necessidades:* vida, fome, sede e energia. Coma, beba, descanse e trate-se com \`!inf\`.
+🕵️ *Impostores:* recebem missões secretas no PV ("A Sombra"). Façam sabotagens/mortes/armadilhas pelo *PV* com \`!inf\` para não se entregar; no grupo só aparece a consequência.
+🗳️ *Acusações:* \`!infiltrado acusar @alvo [motivo]\` abre assembleia; vote com \`!infiltrado votar @alvo\` ou \`!infiltrado votar pular\`. 3 acusações erradas expulsam o acusador.
+⚖️ *Janela obrigatória:* no meio da viagem todos os vivos precisam acusar alguém.
+📊 \`!infiltrado status\` / \`!infiltrado papel\`.`,
+            inf: `∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼
+🎭 「 𝗚𝗨𝗜𝗔: !INF 」
+∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼
+💧 *O que é?* Comando de ação livre do jogo \`!infiltrado\`. Você descreve o que faz e a Leicy interpreta.
+🌊 *Exemplos:* \`!inf vou à cafeteria comer\`, \`!inf beber água\`, \`!inf dormir na enfermaria\`, \`!inf ir à elétrica reparar as luzes\`, \`!inf verificar os propulsores na navegação\`.
+🕵️ *Impostores:* use \`!inf\` no *PV do bot* para ações secretas (sabotagem, armadilha, eliminação, missão da Sombra). O grupo verá só a consequência.
+📌 Funciona no grupo e no PV (durante uma partida ativa).`,
 
             acusar: `∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼
 🚨 「 𝗚𝗨𝗜𝗔: !ACUSAR / !REUNIAO 」

@@ -113,10 +113,10 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
                     ]},
                     { emoji: '🛰️', nome: 'INFILTRADO', itens: [
                         '*!infiltrado* — jogo social de dedução estilo Among Us',
-                        'Crie o lobby com *!infiltrado criar*, entre com *!infiltrado entrar* e parta com *!infiltrado iniciar [1-3]*.',
-                        '3 a 5 impostores secretos sabotam, matam e armam armadilhas; a tripulação tem cargos e tarefas.',
-                        'Acuse com *!infiltrado acusar @alvo* e vote com *!infiltrado votar @alvo* ou *!infiltrado votar pular*.',
-                        '3 acusações erradas expulsam quem acusou. Em algum momento, TODO MUNDO precisa acusar alguém.'
+                        '*!inf <ação>* — ação livre (andar, comer, cozinhar, reparar, investigar...)',
+                        'A Leicy interpreta ações e cuida de vida/fome/sede/energia.',
+                        'Impostores recebem missões secretas no PV e devem agir sem se entregar (use *!inf* no PV).',
+                        'Acuse/vote no grupo: *!infiltrado acusar @alvo* / *!infiltrado votar @alvo|pular*.'
                     ]}
                 ],
                 rodapeTexto: '*!ajuda duelo* · *!ajuda quiz* · *!ajuda forca* para detalhes'

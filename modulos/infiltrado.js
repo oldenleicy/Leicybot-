@@ -55,6 +55,8 @@ const MAX_ARMADILHAS = 4;
 const MAX_REUNIOES = 4;
 const MAX_MARCAS = 3;
 const EXPIRACAO_RESULTADO_MS = 60 * 60 * 1000;
+const INTERVALO_MISSAO_MS = 90 * 60 * 1000; // missão secreta para impostores a cada 90min
+const INTERVALO_NECESSIDADES_MS = 45 * 60 * 1000;
 
 // ── Sistemas sabotáveis ────────────────────────────────────────
 // dano = integridade perdida a cada 30 min enquanto o sistema seguir
@@ -68,6 +70,31 @@ const SISTEMAS = {
     gravidade:   { nome: 'Gravidade',   emoji: '🌀', dano: 3, reparos: 1 }
 };
 const LISTA_SISTEMAS = Object.keys(SISTEMAS);
+
+// ── Locais da nave (para ações livres) ───────────────────────
+const LOCAIS = {
+    cafeteria: { nome: 'Cafeteria', emoji: '🍽️', desc: 'comida, água e descanso rápido' },
+    enfermaria: { nome: 'Enfermaria', emoji: '🏥', desc: 'curativos e recuperação' },
+    reator: { nome: 'Sala do Reator', emoji: '⚛️', desc: 'energia principal da nave' },
+    eletrica: { nome: 'Elétrica', emoji: '🔌', desc: 'painéis, fiação e luzes' },
+    navegacao: { nome: 'Navegação', emoji: '🧭', desc: 'controles de rota e propulsores' },
+    armazem: { nome: 'Armazém', emoji: '📦', desc: 'caixas, suprimentos e ferramentas' },
+    seguranca: { nome: 'Segurança', emoji: '📹', desc: 'câmeras e registros' },
+    motores: { nome: 'Motores', emoji: '🚀', desc: 'propulsores e manutenção pesada' },
+    comunicacoes: { nome: 'Comunicações', emoji: '📡', desc: 'antenas e transmissões' },
+    oxigenio: { nome: 'Sala de Oxigênio', emoji: '💨', desc: 'filtros e suporte de vida' }
+};
+const LISTA_LOCAIS = Object.keys(LOCAIS);
+
+const MISSOES_IMPOSTOR = [
+    { id: 'caixas_armazem', local: 'armazem', texto: 'Vá ao *Armazém*, pegue duas caixas de suprimentos e leve para o *Armazém 2* (corredor lateral). Depois saia como se nada tivesse acontecido.', dica: 'Isso vai distrair a tripulação. O resto eu faço.' },
+    { id: 'painel_eletrica', local: 'eletrica', texto: 'Passe na *Elétrica* e mexa no painel secundário como se estivesse verificando fios. Não repare nada.', dica: 'Só preciso que você abra caminho. O resto eu faço.' },
+    { id: 'cafe_envenenar', local: 'cafeteria', texto: 'Vá à *Cafeteria*, prepare um café e deixe-o "esquecido" na bancada. Não beba.', dica: 'Alguém curioso vai aparecer. O resto eu faço.' },
+    { id: 'reator_ferramenta', local: 'reator', texto: 'Visite a *Sala do Reator* e pegue uma ferramenta pesada. Deixe-a perto da porta.', dica: 'Quero que pensem que foi manutenção mal feita. O resto eu faço.' },
+    { id: 'navegacao_log', local: 'navegacao', texto: 'Entre em *Navegação*, finja checar os propulsores e "anote" algo no painel.', dica: 'Confunda os registros. O resto eu faço.' },
+    { id: 'oxigenio_filtro', local: 'oxigenio', texto: 'Vá à *Sala de Oxigênio*, abra o painel de filtros e feche sem trocar nada.', dica: 'O cheiro de problema já basta. O resto eu faço.' },
+    { id: 'comunicacoes_cabo', local: 'comunicacoes', texto: 'Passe por *Comunicações* e desconecte/reconecte um cabo visível como se fosse rotina.', dica: 'Se a rede falhar depois, a culpa parece técnica. O resto eu faço.' }
+];
 
 // ── Cargos da tripulação ──────────────────────────────────────
 // Cada tripulante recebe um cargo. Os cargos são distribuídos sem
@@ -265,6 +292,112 @@ function estaProtegido(p) {
     return !!(p && p.protegidoAte && agora() < p.protegidoAte);
 }
 
+function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+
+function ajustarNecessidades(p, delta = {}) {
+    if (!p) return;
+    if (typeof p.vida !== 'number') p.vida = 100;
+    if (typeof p.fome !== 'number') p.fome = 20;
+    if (typeof p.sede !== 'number') p.sede = 20;
+    if (typeof p.energia !== 'number') p.energia = 80;
+    for (const [k, v] of Object.entries(delta)) {
+        if (typeof p[k] === 'number') p[k] = clamp(p[k] + v, 0, 100);
+    }
+}
+
+function decairNecessidades(p) {
+    if (!p || !p.vivo) return [];
+    ajustarNecessidades(p, { fome: 6, sede: 8, energia: -5 });
+    const alertas = [];
+    if (p.fome >= 90) { ajustarNecessidades(p, { vida: -6 }); alertas.push('fome crítica'); }
+    if (p.sede >= 90) { ajustarNecessidades(p, { vida: -8 }); alertas.push('sede crítica'); }
+    if (p.energia <= 10) { ajustarNecessidades(p, { vida: -3 }); alertas.push('exaustão'); }
+    if (p.vida <= 0) { p.vida = 0; }
+    return alertas;
+}
+
+function resumoNecessidades(p) {
+    return `❤️ ${Math.round(p.vida ?? 100)} | 🍗 fome ${Math.round(p.fome ?? 0)}/100 | 💧 sede ${Math.round(p.sede ?? 0)}/100 | ⚡ energia ${Math.round(p.energia ?? 0)}/100 | 📍 ${LOCAIS[p.local]?.nome || p.local || 'Corredor'}`;
+}
+
+function escolherMissaoImpostor(jogo, p) {
+    const usadas = new Set((p.missoesFeitas || []).slice(-3));
+    const pool = MISSOES_IMPOSTOR.filter(m => !usadas.has(m.id));
+    const base = pool.length ? pool : MISSOES_IMPOSTOR;
+    const m = { ...sortear(base) };
+    m.atribuidaEm = agora();
+    m.expiraEm = agora() + 2 * 60 * 60 * 1000;
+    m.concluida = false;
+    return m;
+}
+
+async function enviarMissaoImpostor(sock, jogo, p) {
+    if (!p || p.papel !== 'impostor' || !p.vivo) return false;
+    if (p.missaoImpostor && !p.missaoImpostor.concluida && agora() < Number(p.missaoImpostor.expiraEm || 0)) return false;
+    p.missaoImpostor = escolherMissaoImpostor(jogo, p);
+    const m = p.missaoImpostor;
+    const texto = `🕶️ *MENSAGEM ANÔNIMA — CANAL SOMBRA*
+
+${m.texto}
+
+_${m.dica}_
+
+Quando fizer, descreva sua ação no meu PV com:
+\`!inf <o que você fez>\`
+
+Exemplo: \`!inf fui ao ${LOCAIS[m.local]?.nome?.toLowerCase() || 'local'} e fiz o que pediram discretamente\`
+⚠️ Não use comandos óbvios no grupo.`;
+    return enviarPV(sock, p.jid, texto);
+}
+
+function encontrarJogoDoJogador(db, sender) {
+    const grupos = Object.entries((db && db.grupos) || {});
+    for (const [gid, g] of grupos) {
+        const j = g && g.infiltrado;
+        if (!j || !['ativo', 'reuniao'].includes(j.fase)) continue;
+        const p = obterJogador(j, sender);
+        if (p) return { groupId: gid, jogo: j, jogador: p };
+    }
+    return null;
+}
+
+function extrairAlvoPorTexto(jogo, texto) {
+    const n = normalizar(texto);
+    for (const p of Object.values(jogo.jogadores || {})) {
+        const num = String(p.jid).split('@')[0];
+        if (n.includes(num)) return p;
+    }
+    return null;
+}
+
+function detectarLocal(texto) {
+    const n = normalizar(texto);
+    for (const id of LISTA_LOCAIS) {
+        if (n.includes(id)) return id;
+        const nome = normalizar(LOCAIS[id].nome);
+        if (nome && n.includes(nome)) return id;
+    }
+    if (n.includes('cozinha') || n.includes('refeitorio')) return 'cafeteria';
+    if (n.includes('medbay') || n.includes('hospital')) return 'enfermaria';
+    if (n.includes('camera')) return 'seguranca';
+    return null;
+}
+
+function detectarSistema(texto) {
+    const n = normalizar(texto);
+    for (const id of LISTA_SISTEMAS) {
+        if (n.includes(id)) return id;
+        const nome = normalizar(SISTEMAS[id].nome);
+        if (n.includes(nome)) return id;
+    }
+    if (n.includes('luz')) return 'luzes';
+    if (n.includes('porta')) return 'portas';
+    if (n.includes('comms') || n.includes('radio') || n.includes('antena')) return 'comunicacao';
+    if (n.includes('o2')) return 'oxigenio';
+    if (n.includes('motor') || n.includes('propulsor')) return 'reator';
+    return null;
+}
+
 function consumirArmadilha(p) {
     if (!p || !p.armadilha) return false;
     if (agora() >= Number(p.armadilha.expiraEm || 0)) {
@@ -323,7 +456,17 @@ function criarJogadorBase(jid, alias = null) {
         ultimaSabotagemEm: 0,
         ultimoArmarEm: 0,
         ultimaAcusacaoEm: 0,
-        usos: { medico: 1, guarda: 2, cientista: 2, piloto: 1, transmitir: 1, autopsia: 2 }
+        usos: { medico: 1, guarda: 2, cientista: 2, piloto: 1, transmitir: 1, autopsia: 2 },
+        // Estado imersivo
+        local: 'cafeteria',
+        vida: 100,
+        fome: 20,
+        sede: 20,
+        energia: 80,
+        ultimaAcaoEm: 0,
+        ultimaNecessidadeEm: agora(),
+        missaoImpostor: null,
+        missoesConcluidas: 0
     };
 }
 
@@ -338,13 +481,12 @@ Você é um(a) *IMPOSTOR(A)* a bordo. Ninguém pode saber.
 🤝 *Seus aliados:* ${aliados}
 🎯 *Objetivo:* eliminar a tripulação, sabotar a nave e sobreviver às votações. Vocês vencem se os impostores superarem a tripulação em número, se a integridade zerar ou se o tempo acabar.
 
-🗡️ *Ações secretas (sempre no grupo, para manter o disfarce):*
-• \`!infiltrado sabotar <sistema>\` — cooldown 2h, até ${MAX_SABOTAGENS} por partida.
-• \`!infiltrado matar @alvo\` — cooldown 4h, até ${MAX_KILLS} por partida.
-• \`!infiltrado armar @alvo\` — armadilha secreta: a próxima ação do alvo falha.
-• \`!infiltrado tarefa\` — finja uma tarefa e confunda a tripulação.
-• \`!infiltrado transmitir <texto>\` — 1 transmissão anônima para plantar dúvida.
-• \`!infiltrado acusar @alvo [motivo]\` — acuse um tripulante antes que acusem você.
+🗡️ *Como agir (DISCRETO):*
+• No grupo, disfarce com ações normais: \`!inf vou à cafeteria beber água\`, \`!inf vou à elétrica checar os fios\`.
+• No meu *PV*, faça ações secretas em texto livre: \`!inf sabotar luzes discretamente\`, \`!inf preparar armadilha para @alvo\`, \`!inf eliminar @alvo nos corredores\`.
+• Eu vou postar no grupo só a consequência, sem mostrar seu comando.
+• Você também receberá *missões secretas* no PV de "A Sombra". Cumpra com cautela.
+• \`!infiltrado acusar @alvo [motivo]\` é público (use para manipular votações).
 
 ⚙️ *Sistemas:* ${LISTA_SISTEMAS.map(s => `${SISTEMAS[s].emoji} ${s}`).join(' · ')}
 
@@ -382,10 +524,13 @@ ${extras.join('\n')}
 • \`!infiltrado tarefa\` — conclui uma tarefa de manutenção (${p.tarefasTotais} no total).
 
 🎯 *Objetivo:* descobrir e expulsar os impostores antes que a nave caia.
+• \`!inf <ação>\` — ação livre no grupo ou PV (andar, comer, beber, dormir, cozinhar, consertar, inspecionar...).
 • \`!infiltrado acusar @alvo [motivo]\` — abre uma assembleia.
 • \`!infiltrado votar @alvo\` ou \`!infiltrado votar pular\` — vota na assembleia.
-• \`!infiltrado reparar <sistema>\` — conserta sabotagens.
+• \`!infiltrado reparar <sistema>\` — conserta sabotagens (também dá por \`!inf\`).
 • \`!infiltrado status\` — vê a situação pública da nave.
+
+🍗 *Necessidades:* mantenha fome/sede/energia/vida sob controle com \`!inf\`. Se ignorar, você pode colapsar.
 
 ⚠️ *Cuidado:* acusar um inocente 3 vezes faz VOCÊ ser expulso(a). Na janela obrigatória, todos precisam acusar alguém — inclusive os impostores.
 
@@ -412,16 +557,15 @@ function comandosDoMenu(jogo) {
         ];
     }
     return [
+        '*!inf <ação>* — ação livre (andar, comer, beber, dormir, consertar, inspecionar...)',
         '*!infiltrado status* — painel público da nave',
-        '*!infiltrado tarefa* — cumpre (ou finge) uma tarefa',
+        '*!infiltrado tarefa* — tarefa de manutenção',
         '*!infiltrado reparar <sistema>* — conserta uma sabotagem',
         '*!infiltrado acusar @alvo [motivo]* — abre assembleia',
         '*!infiltrado votar @alvo* / *!infiltrado votar pular* — vota',
-        '*!infiltrado sabotar <sistema>* — (impostores)',
-        '*!infiltrado matar @alvo* — (impostores)',
-        '*!infiltrado armar @alvo* — (impostores)',
         '*!infiltrado papel* — reenvia sua ficha no PV',
-        '*!infiltrado encerrar* — encerra à força (criador/admin)'
+        '*!infiltrado encerrar* — encerra à força (criador/admin)',
+        '_Impostores: façam ações secretas pelo PV com !inf para não se entregar._'
     ];
 }
 
@@ -547,7 +691,9 @@ function montarStatus(jogo, incluirComandos = false) {
     linhas.push('🧑‍🚀 *A BORDO*');
     vivos.forEach(p => {
         const marca = p.acusacoes > 0 ? ` · ⚠️ ${p.acusacoes}/${MAX_MARCAS}` : '';
-        linhas.push(`• ${nome(p.jid)}${marca}`);
+        const loc = p.local ? ` · 📍${LOCAIS[p.local]?.nome || p.local}` : '';
+        const perigo = (p.vida != null && p.vida < 35) || (p.fome >= 75) || (p.sede >= 75) || (p.energia <= 20) ? ' · 🩺' : '';
+        linhas.push(`• ${nome(p.jid)}${loc}${marca}${perigo}`);
     });
     if (mortos.length) {
         linhas.push('');
@@ -630,6 +776,13 @@ async function iniciarPartida(sock, from, jogo, dias, db, salvarDB) {
         `Tripulação de ${n} almas a bordo. ${numImp} impostores respiram entre vocês e eu já sei quem são — mas não vou contar. Boa sorte. 🛰️`
     );
 
+    // Missões iniciais para impostores
+    for (const jid of impostores) {
+        const p = obterJogador(jogo, jid);
+        if (p) { p.ultimaMissaoEm = agora(); await enviarMissaoImpostor(sock, jogo, p).catch(()=>{}); }
+    }
+    gravarJogo(db, from, jogo, salvarDB);
+
     await sock.sendMessage(from, {
         text: `🚀 *INFILTRADO — A NAVE PARTIU!*
 
@@ -642,8 +795,9 @@ ${fala}
 📩 Enviei a ficha secreta de cada um no *privado*. Quem não recebeu, mande *!infiltrado papel* aqui no grupo (eu reenvio sem revelar nada).
 ${falhasPV ? `⚠️ ${falhasPV} ficha(s) não puderam ser entregues no PV. Mandem um "oi" no meu privado e usem *!infiltrado papel*.` : ''}
 
-🎯 *Tripulação:* cumpram tarefas, reparem sabotagens e descubram os impostores.
-🕵️ *Impostores:* sabotem, matem, armem armadilhas e acusem inocentes para manter o disfarce.
+🎭 *Ações livres:* use *!inf <o que você faz>* (grupo ou PV). Ex.: *!inf vou à cafeteria comer e beber água*.
+🧑‍🚀 *Tripulação:* cuidem de vida/fome/sede/energia, cumpram tarefas, reparem sabotagens e descubram os impostores.
+🕵️ *Impostores:* recebam missões secretas no PV e ajam com discrição. Nada de comandos óbvios no grupo.
 
 ⚖️ Em algum momento abre a *janela de acusação obrigatória*: TODO MUNDO precisa acusar alguém. Quem não acusar leva marca — e 3 marcas expulsam.
 📊 Painel: *!infiltrado status*`
@@ -1352,6 +1506,36 @@ async function processarTempo(sock, from, db, salvarDB) {
             if (p.armadilha && agora() >= Number(p.armadilha.expiraEm || 0)) { p.armadilha = null; mudou = true; }
         });
 
+        // Necessidades (decai a cada ~45min) e missões secretas para impostores.
+        const vivos = jogadoresVivos(jogo);
+        for (const p of vivos) {
+            if (!p.ultimaNecessidadeEm) p.ultimaNecessidadeEm = agora();
+            if (agora() - Number(p.ultimaNecessidadeEm) >= INTERVALO_NECESSIDADES_MS) {
+                p.ultimaNecessidadeEm = agora();
+                const alertas = decairNecessidades(p);
+                mudou = true;
+                if (p.vida <= 0 && p.vivo) {
+                    p.vivo = false;
+                    p.causaMorte = 'colapso por necessidades (fome/sede/exaustão)';
+                    ajustarTarefasPorMorte(jogo, p);
+                    gravarJogo(db, from, jogo, salvarDB);
+                    await sock.sendMessage(from, { text: `💀 *EMERGÊNCIA MÉDICA!* ${nome(p.jid)} colapsou por falta de cuidados básicos (${alertas.join(', ') || 'colapso'}). A Leicy não conseguiu reanimar a tempo.`, mentions: [p.jid] }).catch(()=>{});
+                    if (await checarFim(sock, from, jogo, db, salvarDB)) return;
+                    continue;
+                }
+                if (alertas.length && Math.random() < 0.35) {
+                    await sock.sendMessage(from, { text: `⚠️ *Leicy:* ${nome(p.jid)} está em estado ruim (${alertas.join(', ')}). Use \`!inf comer/beber/descansar/tratar\`.`, mentions: [p.jid] }).catch(()=>{});
+                }
+            }
+            if (p.papel === 'impostor' && (!p.ultimaMissaoEm || agora() - Number(p.ultimaMissaoEm) >= INTERVALO_MISSAO_MS)) {
+                if (!p.missaoImpostor || p.missaoImpostor.concluida || agora() > Number(p.missaoImpostor.expiraEm || 0)) {
+                    p.ultimaMissaoEm = agora();
+                    await enviarMissaoImpostor(sock, jogo, p).catch(()=>{});
+                    mudou = true;
+                }
+            }
+        }
+
         // Abre a janela de acusação obrigatória na metade da viagem.
         if (!jogo.janelaConcluida && !jogo.janelaAcusacao && jogo.inicioJanelaEm && agora() >= jogo.inicioJanelaEm) {
             jogo.janelaAcusacao = {
@@ -1412,8 +1596,215 @@ async function verificarInfiltrado(sock, msg, db, salvarDB, from) {
     return false; // nunca intercepta a mensagem; só mantém o relógio vivo
 }
 
+async function interpretarAcaoComIA(jogo, p, texto, privado) {
+    const ativos = sistemasAtivos(jogo).map(x => x.sistema);
+    const alvos = jogadoresVivos(jogo).filter(x => x.jid !== p.jid).map(x => `${nome(x.jid)}${x.vivo ? '' : ' (morto)'}`).join(', ');
+    const missao = (p.papel === 'impostor' && p.missaoImpostor && !p.missaoImpostor.concluida) ? p.missaoImpostor.texto : 'nenhuma';
+    const ctx = `Você interpreta ações do jogo INFILTRADO.
+Responda SOMENTE JSON válido, sem markdown.
+Jogador: ${p.papel === 'impostor' ? 'IMPOSTOR' : 'TRIPULANTE'} cargo=${p.cargo || 'nenhum'} local=${p.local} vida=${p.vida} fome=${p.fome} sede=${p.sede} energia=${p.energia}.
+Sistemas ativos sabotados: ${ativos.join(', ') || 'nenhum'}.
+Jogadores vivos possíveis alvo: ${alvos || 'nenhum'}.
+Missão secreta atual do impostor: ${missao}.
+Canal: ${privado ? 'PV_PRIVADO' : 'GRUPO_PUBLICO'}.
+Ação do jogador: "${String(texto).slice(0,280)}"
+
+Escolha tipo entre: mover, comer, beber, dormir, tratar, tarefa, reparar, sabotar, matar, armar, investigar, transmitir, status, social, missao, outro.
+Campos JSON: {"tipo":"...","sistema":"","alvo":"","local":"","publico":"frase curta narrativa do que aconteceu","privado":"frase curta privada opcional","risco":0}
+Regras: não revele impostor. Se ação for ambígua, tipo=outro. Se for sabotagem/matar/armar em grupo público, ainda classifique corretamente.`;
+    const resp = await chamarIA({ sistema: 'Você converte texto livre em JSON de ação de jogo. Responda apenas JSON.', usuario: ctx });
+    if (!resp) return null;
+    try {
+        const m = String(resp).match(/\{[\s\S]*\}/);
+        if (!m) return null;
+        const obj = JSON.parse(m[0]);
+        if (!obj || typeof obj !== 'object') return null;
+        return obj;
+    } catch (_) { return null; }
+}
+
+function aplicarCustoAcao(p, tipo) {
+    const base = { fome: 2, sede: 3, energia: -3 };
+    if (tipo === 'mover') base.energia = -5;
+    if (tipo === 'dormir') return { fome: 4, sede: 4, energia: 35 };
+    if (tipo === 'comer') return { fome: -35, sede: 2, energia: 5 };
+    if (tipo === 'beber') return { sede: -45, fome: 1, energia: 2 };
+    if (tipo === 'tratar') return { vida: 12, energia: -4, fome: 2, sede: 2 };
+    if (tipo === 'reparar' || tipo === 'tarefa') return { fome: 4, sede: 5, energia: -10 };
+    if (tipo === 'sabotar' || tipo === 'matar' || tipo === 'armar') return { fome: 3, sede: 4, energia: -12 };
+    return base;
+}
+
+async function concluirMissaoImpostorSeAplicavel(sock, groupId, jogo, p, texto, db, salvarDB) {
+    const m = p.missaoImpostor;
+    if (!m || m.concluida || p.papel !== 'impostor') return false;
+    if (agora() > Number(m.expiraEm || 0)) { p.missaoImpostor = null; return false; }
+    const n = normalizar(texto);
+    const localOk = !m.local || n.includes(m.local) || n.includes(normalizar(LOCAIS[m.local]?.nome || ''));
+    const acaoOk = /(peg|lev|guard|deix|mex|abr|fech|coloc|fiz|desconect|reconect|verific|troc)/.test(n);
+    if (!localOk || !acaoOk) return false;
+    m.concluida = true;
+    p.missoesConcluidas = (p.missoesConcluidas || 0) + 1;
+    p.missoesFeitas = Array.isArray(p.missoesFeitas) ? p.missoesFeitas.concat(m.id).slice(-10) : [m.id];
+    p.missaoImpostor = null;
+    jogo.integridade = Math.max(0, (jogo.integridade || 0) - 2);
+    gravarJogo(db, groupId, jogo, salvarDB);
+    await enviarPV(sock, p.jid, '🕶️ *A Sombra:* Bom trabalho. Ninguém percebeu nada. O resto eu faço.');
+    await sock.sendMessage(groupId, { text: `🌫️ *Leicy:* os sensores registraram uma movimentação estranha na nave... mas as câmeras não pegaram nada útil. (-2% integridade)` }).catch(() => {});
+    return true;
+}
+
+async function acaoLivre(sock, groupId, replyTo, jogo, p, texto, msg, db, salvarDB, privado) {
+    const t = String(texto || '').trim();
+    if (!t) {
+        return sock.sendMessage(replyTo, { text: `🎭 Use: *!inf <ação>*\nEx.: *!inf vou à cafeteria comer e beber água*\nEx.: *!inf vou à elétrica reparar as luzes*\n\n${resumoNecessidades(p)}` }, { quoted: msg });
+    }
+    if (jogo.reuniao && !privado) {
+        return sock.sendMessage(replyTo, { text: '🗳️ Assembleia em curso. Só votos/falas públicas curtas; ações físicas estão suspensas.' }, { quoted: msg });
+    }
+
+    const n = normalizar(t);
+    const local = detectarLocal(t);
+    if (local) p.local = local;
+
+    // IA opcional para classificar intenção
+    let ia = null;
+    try { ia = await interpretarAcaoComIA(jogo, p, t, privado); } catch (_) { ia = null; }
+    const tipo = (ia && ia.tipo) || (
+        /(sabotar|explod|destruir|cortar fio|desligar reator|quebrar)/.test(n) ? 'sabotar' :
+        /(matar|esfaquear|atacar|eliminar|assassinar)/.test(n) ? 'matar' :
+        /(armadilha|armar|sabotar painel de|preparar armadilha)/.test(n) ? 'armar' :
+        /(reparar|consertar|arrumar|fix)/.test(n) ? 'reparar' :
+        /(tarefa|painel|calibrar|scan|verificar sistema)/.test(n) ? 'tarefa' :
+        /(comer|cozinhar|comida|lanche)/.test(n) ? 'comer' :
+        /(beber|agua|cafe|suco)/.test(n) ? 'beber' :
+        /(dormir|descansar|deitar|cochilar)/.test(n) ? 'dormir' :
+        /(curar|tratar|remedio|bandagem|enfermaria)/.test(n) ? 'tratar' :
+        /(investigar|analisar|inspecionar corpo|rastrear)/.test(n) ? 'investigar' :
+        /(ir|andar|vou|fui|entrar|sair|voltar)/.test(n) ? 'mover' :
+        /(status|como estou|necessidades)/.test(n) ? 'status' : 'social'
+    );
+
+    // bloqueia ação secreta explícita no grupo
+    if (!privado && ['sabotar', 'matar', 'armar'].includes(tipo)) {
+        return sock.sendMessage(replyTo, { text: `🤫 ${nome(p.jid)}, essa ação é sensível demais para fazer assim no grupo. Se você quer tentar algo discreto, fale comigo no *PV* com \`!inf ${t}\`.`, mentions: [p.jid] }, { quoted: msg });
+    }
+
+    // efeitos de necessidade
+    ajustarNecessidades(p, aplicarCustoAcao(p, tipo));
+
+    // status
+    if (tipo === 'status') {
+        gravarJogo(db, groupId, jogo, salvarDB);
+        return sock.sendMessage(replyTo, { text: `📋 *Status de ${nome(p.jid)}*\n${resumoNecessidades(p)}`, mentions: [p.jid] }, { quoted: msg });
+    }
+
+    // comer/beber/dormir/tratar
+    if (['comer', 'beber', 'dormir', 'tratar', 'mover', 'social'].includes(tipo)) {
+        // missão impostor pode ser concluída por ação social/mover também
+        const missaoOk = await concluirMissaoImpostorSeAplicavel(sock, groupId, jogo, p, t, db, salvarDB);
+        gravarJogo(db, groupId, jogo, salvarDB);
+        const falas = {
+            comer: `🍽️ ${nome(p.jid)} foi até ${LOCAIS[p.local]?.nome || 'um setor'}, comeu algo e recuperou o fôlego.`,
+            beber: `💧 ${nome(p.jid)} bebeu água e parece mais estável.`,
+            dormir: `😴 ${nome(p.jid)} descansou um pouco em ${LOCAIS[p.local]?.nome || 'um canto seguro'} e recuperou energia.`,
+            tratar: `🩹 ${nome(p.jid)} cuidou dos ferimentos e estabilizou a saúde.`,
+            mover: `🚶 ${nome(p.jid)} se deslocou até *${LOCAIS[p.local]?.nome || p.local}*.`,
+            social: `🗣️ ${nome(p.jid)} fez uma ação na nave: _${t.slice(0, 180)}_.`
+        };
+        const extra = missaoOk ? '' : '';
+        const publico = !privado ? (falas[tipo] || falas.social) : null;
+        if (privado) {
+            await sock.sendMessage(replyTo, { text: `${falas[tipo] || falas.social}\n\n${resumoNecessidades(p)}${missaoOk ? '\n\n✅ Sua movimentação cumpriu a missão secreta.' : ''}`, mentions: [p.jid] }, { quoted: msg });
+            if (publico && (tipo === 'mover' || tipo === 'social')) {
+                // ação privada discreta: não vaza para grupo, só confirma no pv
+            }
+        } else {
+            await sock.sendMessage(replyTo, { text: `${publico}\n\n${resumoNecessidades(p)}`, mentions: [p.jid] }, { quoted: msg });
+        }
+        return;
+    }
+
+    // reparar por ação livre
+    if (tipo === 'reparar') {
+        const sistema = detectarSistema(t) || (ia && ia.sistema) || (sistemasAtivos(jogo)[0]?.sistema);
+        if (!sistema) {
+            gravarJogo(db, groupId, jogo, salvarDB);
+            return sock.sendMessage(replyTo, { text: `🔧 ${nome(p.jid)} tentou reparar algo, mas não havia sistema sabotado claro. Use: ${LISTA_SISTEMAS.join(', ')}.`, mentions: [p.jid] }, { quoted: msg });
+        }
+        // reaproveita lógica de reparo
+        const fakeArgs = [sistema];
+        const res = await acaoReparar(sock, groupId, jogo, p, fakeArgs, msg, db, salvarDB);
+        await concluirMissaoImpostorSeAplicavel(sock, groupId, jogo, p, t, db, salvarDB);
+        if (privado) await sock.sendMessage(replyTo, { text: `🔧 Você tentou reparar *${sistema}* pelo PV. O resultado foi anunciado no grupo.` }, { quoted: msg }).catch(()=>{});
+        return res;
+    }
+
+    // tarefa por ação livre
+    if (tipo === 'tarefa') {
+        const missaoOk = await concluirMissaoImpostorSeAplicavel(sock, groupId, jogo, p, t, db, salvarDB);
+        const res = await acaoTarefa(sock, groupId, jogo, p, msg, db, salvarDB);
+        if (privado) await sock.sendMessage(replyTo, { text: `🛠️ Você registrou uma ação de tarefa/manutenção.${missaoOk ? ' Também contou para sua missão secreta.' : ''}\n\n${resumoNecessidades(p)}` }, { quoted: msg }).catch(()=>{});
+        return res;
+    }
+
+    // investigar por ação livre (detetive)
+    if (tipo === 'investigar') {
+        const alvo = extrairAlvoPorTexto(jogo, t) || (ia && ia.alvo ? extrairAlvoPorTexto(jogo, ia.alvo) : null);
+        if (!alvo) {
+            return sock.sendMessage(replyTo, { text: '🕵️ Diga quem você quer investigar. Ex: `!inf investigar @nome`' }, { quoted: msg });
+        }
+        // simula mention
+        msg.message = msg.message || { extendedTextMessage: { contextInfo: { mentionedJid: [alvo.jid] } } };
+        msg.message.extendedTextMessage = msg.message.extendedTextMessage || { contextInfo: {} };
+        msg.message.extendedTextMessage.contextInfo = msg.message.extendedTextMessage.contextInfo || {};
+        msg.message.extendedTextMessage.contextInfo.mentionedJid = [alvo.jid];
+        return acaoInvestigar(sock, groupId, jogo, p, msg, db, salvarDB);
+    }
+
+    // ações secretas de impostor (somente PV)
+    if (['sabotar', 'matar', 'armar'].includes(tipo)) {
+        if (p.papel !== 'impostor') {
+            return sock.sendMessage(replyTo, { text: '❌ Você tentou algo perigoso, mas não tem acesso a esse tipo de ação.' }, { quoted: msg });
+        }
+        if (!privado) {
+            return sock.sendMessage(replyTo, { text: `🤫 Ação sensível detectada. Faça isso no PV comigo para não se entregar.` }, { quoted: msg });
+        }
+        if (tipo === 'sabotar') {
+            const sistema = detectarSistema(t) || (ia && ia.sistema) || sortear(LISTA_SISTEMAS);
+            await acaoSabotar(sock, groupId, jogo, p, [sistema], msg, db, salvarDB);
+            await concluirMissaoImpostorSeAplicavel(sock, groupId, jogo, p, t, db, salvarDB);
+            return sock.sendMessage(replyTo, { text: `🕶️ Sua ação foi interpretada como sabotagem em *${sistema}*. O grupo viu só a consequência.` }, { quoted: msg });
+        }
+        if (tipo === 'armar') {
+            const alvo = extrairAlvoPorTexto(jogo, t);
+            if (!alvo) return sock.sendMessage(replyTo, { text: '🪤 Diga quem você quer atingir. Ex: `!inf armar armadilha para @nome`' }, { quoted: msg });
+            msg.message = { extendedTextMessage: { contextInfo: { mentionedJid: [alvo.jid] } } };
+            await acaoArmar(sock, groupId, jogo, p, msg, db, salvarDB);
+            await concluirMissaoImpostorSeAplicavel(sock, groupId, jogo, p, t, db, salvarDB);
+            return sock.sendMessage(replyTo, { text: `🕶️ Armadilha preparada para ${nome(alvo.jid)}. Aja normalmente no grupo.` }, { quoted: msg });
+        }
+        if (tipo === 'matar') {
+            const alvo = extrairAlvoPorTexto(jogo, t);
+            if (!alvo) return sock.sendMessage(replyTo, { text: '🗡️ Diga quem você quer eliminar. Ex: `!inf eliminar @nome discretamente`' }, { quoted: msg });
+            msg.message = { extendedTextMessage: { contextInfo: { mentionedJid: [alvo.jid] } } };
+            await acaoMatar(sock, groupId, jogo, p, msg, db, salvarDB);
+            await concluirMissaoImpostorSeAplicavel(sock, groupId, jogo, p, t, db, salvarDB);
+            return sock.sendMessage(replyTo, { text: `🕶️ Sua ação foi executada. O grupo recebeu apenas a cena do ocorrido.` }, { quoted: msg });
+        }
+    }
+
+    // fallback narrativo
+    const missaoOk = await concluirMissaoImpostorSeAplicavel(sock, groupId, jogo, p, t, db, salvarDB);
+    gravarJogo(db, groupId, jogo, salvarDB);
+    const narrativa = (ia && ia.publico) || `${nome(p.jid)} tentou: _${t.slice(0, 180)}_. Leicy registrou a ação.`;
+    const alvoMsg = privado ? replyTo : groupId;
+    await sock.sendMessage(alvoMsg, { text: `${narrativa}\n\n${resumoNecessidades(p)}${missaoOk ? '\n✅ Isso contou para sua missão secreta.' : ''}`, mentions: [p.jid] }, { quoted: msg });
+}
+
 // ── Roteador ──────────────────────────────────────────────────
 const ALIASES = {
+    inf: 'acao',
     entrarinfiltrado: 'entrar',
     sairinfiltrado: 'sair',
     iniciarinfiltrado: 'iniciar',
@@ -1431,13 +1822,15 @@ const COMANDOS = ['infiltrado', ...Object.keys(ALIASES)];
 
 const GUIA_RAPIDO = `🛰️ *INFILTRADO — GUIA RÁPIDO*
 
-🎮 *Lobby:* \`!infiltrado criar\` → \`!infiltrado entrar\` → \`!infiltrado iniciar [1-3]\` (mín. ${MIN_JOGADORES}).
-🕵️ *Impostores (3 a 5, secretos):* \`sabotar <sistema>\`, \`matar @alvo\`, \`armar @alvo\`, \`tarefa\` (falsa), \`acusar @alvo\`.
-🧑‍🚀 *Tripulação:* \`tarefa\`, \`reparar <sistema>\`, \`acusar @alvo\`, \`votar @alvo\` / \`votar pular\`, além do poder do seu cargo.
-⚖️ *Acusações:* acusar um inocente deixa marca. 3 marcas = expulsão de quem acusou. Na janela obrigatória, todo mundo precisa acusar alguém.
+🎮 *Lobby (no grupo):* \`!infiltrado criar\` → \`!infiltrado entrar\` → \`!infiltrado iniciar [1-3]\` (mín. ${MIN_JOGADORES}).
+🎭 *Ação livre:* \`!inf <o que você faz>\` (no grupo ou no PV). A Leicy interpreta.
+  Ex.: \`!inf vou ao armazém pegar comida e cozinhar na cafeteria\`
+  Ex.: \`!inf vou à elétrica verificar o painel e reparar as luzes\`
+🧑‍🚀 *Necessidades:* vida, fome, sede e energia. Coma, beba, descanse e trate-se.
+🕵️ *Impostores:* recebam missões secretas no PV e ajam com cautela. Sabotagens/armadilhas/eliminação devem ser discretas (prefira \`!inf\` no PV).
+🗳️ *Público:* \`!infiltrado acusar @alvo [motivo]\` e \`!infiltrado votar @alvo/pular\`.
 ⚙️ *Sistemas:* ${LISTA_SISTEMAS.join(', ')}.
-🏁 *Vitória:* tripulação expulsa todos os impostores ou conclui as tarefas; impostores superam a tripulação em número, zeram a integridade ou sobrevivem até o fim do tempo.
-📊 \`!infiltrado status\` mostra o painel público.`;
+📊 \`!infiltrado status\` / \`!infiltrado papel\``;
 
 const infiltradoModulo = async (sock, msg, comando, args, db, salvarDB) => {
     try {
@@ -1447,18 +1840,43 @@ const infiltradoModulo = async (sock, msg, comando, args, db, salvarDB) => {
         const isGroup = String(from).endsWith('@g.us');
         _sock = sock; _db = db; _salvar = salvarDB;
 
-        if (!isGroup) {
-            return sock.sendMessage(from, { text: '❌ O INFILTRADO é um jogo de grupo. Chame o bot num grupo para jogar! 🛰️' }, { quoted: msg });
-        }
-
         let sub;
         let resto;
         if (comando === 'infiltrado') {
             sub = String(args[0] || 'menu').toLowerCase();
             resto = args.slice(1);
+        } else if (comando === 'inf') {
+            sub = 'acao';
+            resto = args;
         } else {
             sub = ALIASES[comando] || 'menu';
             resto = args;
+        }
+
+        // PV: permite ações livres/consulta para quem já está numa partida.
+        if (!isGroup) {
+            const achado = encontrarJogoDoJogador(db, sender);
+            if (!achado) {
+                return sock.sendMessage(from, { text: '🛰️ O INFILTRADO roda em grupo. Use *!infiltrado criar* em um grupo para abrir o lobby. Se você já está numa partida, use *!inf <ação>* aqui no PV para agir em segredo.' }, { quoted: msg });
+            }
+            const { groupId, jogo, jogador } = achado;
+            if (sub === 'menu' || sub === 'status') {
+                return sock.sendMessage(from, { text: montarStatus(jogo, true) + '\n\n' + resumoNecessidades(jogador) });
+            }
+            if (sub === 'papel') {
+                return sock.sendMessage(from, { text: montarFicha(jogo, jogador) });
+            }
+            if (sub === 'acao' || sub === 'acão') {
+                return acaoLivre(sock, groupId, from, jogo, jogador, resto.join(' '), msg, db, salvarDB, true);
+            }
+            // alguns comandos úteis no PV
+            if (['sabotar', 'matar', 'armar', 'tarefa', 'reparar', 'investigar', 'curar', 'autopsia', 'proteger', 'analisar', 'manobrar', 'transmitir'].includes(sub)) {
+                return acaoLivre(sock, groupId, from, jogo, jogador, [sub, ...resto].join(' '), msg, db, salvarDB, true);
+            }
+            if (['acusar', 'votar'].includes(sub)) {
+                return sock.sendMessage(from, { text: '🗳️ Acusações e votos precisam ser públicos no grupo para a tripulação ver.' }, { quoted: msg });
+            }
+            return sock.sendMessage(from, { text: GUIA_RAPIDO }, { quoted: msg });
         }
 
         let jogo = obterJogo(db, from);
@@ -1602,6 +2020,11 @@ const infiltradoModulo = async (sock, msg, comando, args, db, salvarDB) => {
         }
 
         switch (sub) {
+            case 'acao':
+            case 'ação':
+            case 'fazer':
+            case 'agir':
+                return acaoLivre(sock, from, from, jogo, p, resto.join(' '), msg, db, salvarDB, false);
             case 'tarefa':
                 return acaoTarefa(sock, from, jogo, p, msg, db, salvarDB);
             case 'reparar':
@@ -1621,11 +2044,12 @@ const infiltradoModulo = async (sock, msg, comando, args, db, salvarDB) => {
             case 'transmitir':
                 return acaoTransmitir(sock, from, jogo, p, resto, msg, db, salvarDB);
             case 'sabotar':
-                return acaoSabotar(sock, from, jogo, p, resto, msg, db, salvarDB);
             case 'matar':
-                return acaoMatar(sock, from, jogo, p, msg, db, salvarDB);
             case 'armar':
-                return acaoArmar(sock, from, jogo, p, msg, db, salvarDB);
+                if (p.papel === 'impostor') {
+                    return sock.sendMessage(from, { text: `🤫 ${nome(p.jid)}, não faça isso no grupo. Me chama no *PV* e usa: \`!inf ${sub} ...\` para agir sem se entregar. No grupo, disfarce com ações normais tipo \`!inf vou à cafeteria pegar água\`.`, mentions: [p.jid] }, { quoted: msg });
+                }
+                return sock.sendMessage(from, { text: `❌ Esse tipo de ação não é algo que você consiga fazer como tripulante. Use *!inf* para ações da sua rotina na nave.` }, { quoted: msg });
             case 'acusar':
                 return abrirReuniao(sock, from, jogo, p, resto, msg, db, salvarDB);
             case 'votar':
