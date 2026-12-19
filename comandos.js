@@ -499,7 +499,7 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
         // INFILTRADO (jogo social de dedução, estilo Among Us): lobby, cargos
         // secretos, sabotagens, mortes, assembleias e votação. O módulo tem
         // seu próprio relógio persistido; aqui só roteamos os comandos.
-        const cmdsInfiltrado = ['infiltrado', 'entrarinfiltrado', 'sairinfiltrado', 'iniciarinfiltrado', 'sabotar', 'matarinfiltrado', 'armarinfiltrado', 'acusar', 'reuniao', 'votar', 'encerrarinfiltrado', 'infiltradostatus'];
+        const cmdsInfiltrado = ['infiltrado', 'inf', 'entrarinfiltrado', 'sairinfiltrado', 'iniciarinfiltrado', 'sabotar', 'matarinfiltrado', 'armarinfiltrado', 'acusar', 'reuniao', 'votar', 'encerrarinfiltrado', 'infiltradostatus'];
         if (cmdsInfiltrado.includes(comandoUnico)) {
             return await infiltradoModulo(sock, msg, comandoUnico, argumentos, db, salvarDB);
         }
