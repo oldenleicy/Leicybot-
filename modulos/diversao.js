@@ -110,6 +110,13 @@ module.exports = async (sock, msg, comando, args, db, salvarDB) => {
                         '*!digitacao* — corrida de digitação',
                         '*!30s [vermelha/azul]* — "30 segundos" em times (*!iniciar30s*, *!placar30s*)',
                         '*!batalhanaval [@user]* — batalha naval (*!aceitarbatalha*, *!atirar*)'
+                    ]},
+                    { emoji: '🛰️', nome: 'INFILTRADO', itens: [
+                        '*!infiltrado* — jogo social de dedução estilo Among Us',
+                        'Crie o lobby com *!infiltrado criar*, entre com *!infiltrado entrar* e parta com *!infiltrado iniciar [1-3]*.',
+                        '3 a 5 impostores secretos sabotam, matam e armam armadilhas; a tripulação tem cargos e tarefas.',
+                        'Acuse com *!infiltrado acusar @alvo* e vote com *!infiltrado votar @alvo* ou *!infiltrado votar pular*.',
+                        '3 acusações erradas expulsam quem acusou. Em algum momento, TODO MUNDO precisa acusar alguém.'
                     ]}
                 ],
                 rodapeTexto: '*!ajuda duelo* · *!ajuda quiz* · *!ajuda forca* para detalhes'

@@ -707,7 +707,39 @@ module.exports = {
 💑 「 𝗚𝗨𝗜𝗔: !CASALDOMES 」
 ∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼
 💧 *O que é?* O casal virtual (casados via !casar/!aceitar) com mais carinho somado no momento.
-🌊 *Como funciona?* Soma os beijos e abraços dos dois membros de cada casal e mostra o par com a maior pontuação. Não é um recorte de calendário — é "o casal mais afetuoso agora".`
+🌊 *Como funciona?* Soma os beijos e abraços dos dois membros de cada casal e mostra o par com a maior pontuação. Não é um recorte de calendário — é "o casal mais afetuoso agora".`,
+
+            infiltrado: `∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼
+🛰️ 「 𝗚𝗨𝗜𝗔: !INFILTRADO 」
+∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼
+💧 *O que é?* Um jogo social de dedução em grupo, inspirado em Among Us. A nave é comandada pela IA *Leicy*. De 3 a 5 jogadores são sorteados como *impostores* em segredo (avisados no PV); o resto vira tripulação com cargos e poderes próprios.
+🌊 *Como jogar:* \`!infiltrado criar\` abre o lobby, \`!infiltrado entrar\` embarca e \`!infiltrado iniciar [1-3]\` começa uma viagem de 1 a 3 dias. Mínimo de 7 jogadores.
+🕵️ *Impostores:* \`!infiltrado sabotar <sistema>\`, \`!infiltrado matar @alvo\`, \`!infiltrado armar @alvo\` e \`!infiltrado tarefa\` (falsa). Eles cooperam entre si e precisam manter o disfarce no grupo.
+🧑‍🚀 *Tripulação:* cumpra \`!infiltrado tarefa\`, repare sabotagens com \`!infiltrado reparar <sistema>\` e use o poder do seu cargo (detetive, médico, guarda, engenheiro, cientista, piloto, comunicador, mecânico ou tripulante). Todos podem enviar 1 \`!infiltrado transmitir <texto>\` anônima; o Comunicador tem 3.
+🗳️ *Acusações:* \`!infiltrado acusar @alvo [motivo]\` abre uma assembleia; todos votam com \`!infiltrado votar @alvo\` ou \`!infiltrado votar pular\`. Acusar um inocente rende 1 marca — 3 marcas expulsam quem acusou.
+⚖️ *Janela obrigatória:* no meio da viagem, TODO MUNDO vivo precisa acusar alguém, inclusive os impostores. Quem ficar em silêncio leva marca.
+🏁 *Vitória:* a tripulação vence expulsando todos os impostores ou concluindo as tarefas; os impostores vencem superando a tripulação em número, zerando a integridade da nave ou sobrevivendo até o fim do tempo.
+📊 Use \`!infiltrado status\` para o painel público (sem revelar cargos).`,
+
+            acusar: `∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼
+🚨 「 𝗚𝗨𝗜𝗔: !ACUSAR / !REUNIAO 」
+∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼
+💧 *O que é?* Convoca uma assembleia de emergência no \`!infiltrado\`, acusando alguém de ser impostor.
+🌊 *Como usar:* \`!infiltrado acusar @alvo [motivo]\` (ou \`!acusar @alvo\`). Todos os vivos votam com \`!infiltrado votar @alvo\` ou \`!infiltrado votar pular\`.
+📌 *Nota:* Se o acusado for inocente, quem acusou ganha 1 marca. Na 3ª marca, o acusador é expulso. A comunicação sabotada impede novas assembleias.`,
+
+            votar: `∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼
+🗳️ 「 𝗚𝗨𝗜𝗔: !VOTAR 」
+∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼
+💧 *O que é?* Registra seu voto na assembleia ativa do \`!infiltrado\`.
+🌊 *Como usar:* \`!infiltrado votar @acusado\` para expulsar, ou \`!infiltrado votar pular\` para não expulsar ninguém. Só jogadores vivos votam; a votação fecha em 10 minutos ou quando todos votarem.`,
+
+            sabotar: `∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼
+⚙️ 「 𝗚𝗨𝗜𝗔: !SABOTAR 」
+∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼
+💧 *O que é?* Ação secreta dos impostores do \`!infiltrado\`.
+🌊 *Como usar:* \`!infiltrado sabotar oxigenio\`, \`reator\`, \`comunicacao\`, \`luzes\`, \`portas\` ou \`gravidade\` (ou \`aleatorio\`). A nave perde integridade a cada 30 min até alguém reparar com \`!infiltrado reparar <sistema>\`.
+📌 *Nota:* Cooldown de 2h e limite de 4 sabotagens por impostor. A tripulação vê o sistema quebrado, mas nunca quem sabotou.`
         };
 
         if (guias[cmd]) return guias[cmd];
