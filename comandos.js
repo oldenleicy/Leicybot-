@@ -15,6 +15,7 @@ const diversaoModulo = require('./modulos/diversao');
 const midiaModulo = require('./modulos/midia');
 const outrosModulo = require('./modulos/outros');
 const jogosModulo = require('./modulos/jogos');
+const infiltradoModulo = require('./modulos/infiltrado');
 const rpgModulo = require('./modulos/rpg');
 const utilidadesModulo = require('./modulos/utilidades');
 const socialModulo = require('./modulos/social');
@@ -326,6 +327,16 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
                 if (acertou30s) return;
             }
 
+            // INFILTRADO: relógio do jogo (sabotagens, prazos de votação,
+            // janela obrigatória de acusação). Nunca intercepta a mensagem.
+            if (isGroup) {
+                try {
+                    await infiltradoModulo.verificarInfiltrado(sock, msg, db, salvarDB, from);
+                } catch (e) {
+                    console.error('[INFILTRADO] Erro no hook passivo:', e.message || e);
+                }
+            }
+
             // Bônus diário automático — primeira mensagem do dia que NÃO é comando
             const economiaAtiva = db?.config_bot?.economia !== false && !(isGroup && gConfig && gConfig.economia === false);
             const hojeDataBonus = obterDataMaputo();
@@ -483,6 +494,14 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
             }
             const executarDiversao = diversaoModulo.diversaoModulo || diversaoModulo.default || diversaoModulo;
             return await executarDiversao(sock, msg, comandoUnico, argumentos, db, salvarDB);
+        }
+
+        // INFILTRADO (jogo social de dedução, estilo Among Us): lobby, cargos
+        // secretos, sabotagens, mortes, assembleias e votação. O módulo tem
+        // seu próprio relógio persistido; aqui só roteamos os comandos.
+        const cmdsInfiltrado = ['infiltrado', 'entrarinfiltrado', 'sairinfiltrado', 'iniciarinfiltrado', 'sabotar', 'matarinfiltrado', 'armarinfiltrado', 'acusar', 'reuniao', 'votar', 'encerrarinfiltrado', 'infiltradostatus'];
+        if (cmdsInfiltrado.includes(comandoUnico)) {
+            return await infiltradoModulo(sock, msg, comandoUnico, argumentos, db, salvarDB);
         }
 
         // JOGOS EM GRUPO (v2: forca, jogo da velha, 30 segundos, roleta russa social, enquete,

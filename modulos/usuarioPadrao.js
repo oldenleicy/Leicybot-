@@ -76,6 +76,13 @@ module.exports = function criarUsuarioPadrao() {
         ultimo_crash: null,         // timestamp cooldown crash
         ultimo_mendigar: null,      // timestamp cooldown mendigar
 
+        // ── INFILTRADO (jogo social de dedução) ──────────────────
+        // Contadores leves; o estado completo da partida fica por grupo em
+        // db.grupos[from].infiltrado. Usuários antigos não têm estes campos —
+        // o módulo usa (campo || 0) ao somar.
+        infiltrado_partidas: 0,
+        infiltrado_vitorias: 0,
+
         // ── Modo RPG (universos) ─────────────────────────────────
         // Um personagem por universo (1 = Lord of the Mysteries, 2 = Jujutsu Kaisen,
         // 3 = Demon Slayer), separado da economia de golds. A estrutura de cada
