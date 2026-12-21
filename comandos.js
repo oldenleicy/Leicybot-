@@ -503,6 +503,10 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
         if (cmdsInfiltrado.includes(comandoUnico)) {
             return await infiltradoModulo(sock, msg, comandoUnico, argumentos, db, salvarDB);
         }
+        // Atalho: !cancelar embarcação (fecha o lobby do infiltrado)
+        if (comandoUnico === 'cancelar' && ['embarcacao', 'embarcação', 'embarque', 'lobby'].includes(String(argumentos[0] || '').toLowerCase())) {
+            return await infiltradoModulo(sock, msg, 'infiltrado', ['cancelar', ...argumentos], db, salvarDB);
+        }
 
         // JOGOS EM GRUPO (v2: forca, jogo da velha, 30 segundos, roleta russa social, enquete,
         // + ppt, verdadeoudesafio, emojicharada, quiz, sorteio, palavraencadeada, simon,
