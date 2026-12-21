@@ -554,7 +554,8 @@ function comandosDoMenu(jogo) {
             '*!infiltrado sair* — sai do lobby',
             '*!infiltrado iniciar [1-3]* — inicia (só quem criou ou admin)',
             '*!infiltrado status* — vê quem já embarcou',
-            '*!cancelar embarcação* — cancela o lobby (criador/admin)'
+            '*!cancelar embarcação* — cancela o lobby (criador/admin)',
+            '*!infiltrado add @usuario* — adiciona alguém à força (criador/admin)'
         ];
     }
     return [
@@ -1824,6 +1825,7 @@ const COMANDOS = ['infiltrado', ...Object.keys(ALIASES)];
 const GUIA_RAPIDO = `🛰️ *INFILTRADO — GUIA RÁPIDO*
 
 🎮 *Lobby (no grupo):* \`!infiltrado criar\` → \`!infiltrado entrar\` → \`!infiltrado iniciar [1-3]\` (mín. ${MIN_JOGADORES}).
+➕ *Add forçado:* \`!infiltrado add @usuario\` ou \`!add infiltrado @usuario\` (criador/admin).
 🎭 *Ação livre:* \`!inf <o que você faz>\` (no grupo ou no PV). A Leicy interpreta.
   Ex.: \`!inf vou ao armazém pegar comida e cozinhar na cafeteria\`
   Ex.: \`!inf vou à elétrica verificar o painel e reparar as luzes\`
@@ -1950,6 +1952,23 @@ const infiltradoModulo = async (sock, msg, comando, args, db, salvarDB) => {
             return sock.sendMessage(from, {
                 text: `🧑‍🚀 ${nome(sender)} embarcou! *${total}/${MAX_JOGADORES}* a bordo.${total >= MIN_JOGADORES ? `\n\n✅ Já há jogadores suficientes. Quem criou o lobby pode usar *!infiltrado iniciar [1-3]*.` : `\n\nFaltam *${MIN_JOGADORES - total}* para o mínimo.`}`,
                 mentions: [sender]
+            }, { quoted: msg });
+        }
+
+        if (sub === 'add' || sub === 'adicionar') {
+            if (jogo.fase !== 'lobby') return sock.sendMessage(from, { text: '❌ Só dá para adicionar pessoas durante o lobby (antes de iniciar a viagem).' }, { quoted: msg });
+            const ehComandante = sender === jogo.host || await ehAdmin(sock, from, sender, senderBruto);
+            if (!ehComandante) return sock.sendMessage(from, { text: '❌ Só quem criou o lobby (ou um admin) pode adicionar jogadores à força.' }, { quoted: msg });
+            const alvo = obterAlvo(msg) || (resto[0] ? resto[0].replace(/[^0-9]/g, '') + '@s.whatsapp.net' : null);
+            if (!alvo || !alvo.includes('@')) return sock.sendMessage(from, { text: '❌ Marque ou responda a pessoa. Ex: *!infiltrado add @usuario*' }, { quoted: msg });
+            if (jogo.jogadores[alvo]) return sock.sendMessage(from, { text: `✅ ${nome(alvo)} já está no lobby.`, mentions: [alvo] }, { quoted: msg });
+            if (Object.keys(jogo.jogadores).length >= MAX_JOGADORES) return sock.sendMessage(from, { text: `❌ A nave já está cheia (${MAX_JOGADORES} jogadores).` }, { quoted: msg });
+            jogo.jogadores[alvo] = criarJogadorBase(alvo, null);
+            gravarJogo(db, from, jogo, salvarDB);
+            const total = Object.keys(jogo.jogadores).length;
+            return sock.sendMessage(from, {
+                text: `✅ ${nome(alvo)} foi adicionado(a) à tripulação por ${nome(sender)}. *${total}/${MAX_JOGADORES}* a bordo.${total >= MIN_JOGADORES ? `\n\n✅ Já há jogadores suficientes. Use *!infiltrado iniciar [1-3]*.` : `\n\nFaltam *${MIN_JOGADORES - total}* para o mínimo.`}`,
+                mentions: [alvo, sender]
             }, { quoted: msg });
         }
 
