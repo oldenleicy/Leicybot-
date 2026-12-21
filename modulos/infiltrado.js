@@ -33,7 +33,7 @@ const MIN_JOGADORES = 7;
 const MAX_JOGADORES = 15;
 const MIN_IMPOSTORES = 3;
 const MAX_IMPOSTORES = 5;
-const DURACAO_LOBBY_MS = 30 * 60 * 1000;
+const DURACAO_LOBBY_MS = 24 * 60 * 60 * 1000; // 1 dia para formar tripulação
 const DURACAO_VOTACAO_MS = 10 * 60 * 1000;
 const DURACAO_JANELA_ACUSACAO_MS = 8 * 60 * 60 * 1000;
 const INTERVALO_DANO_SABOTAGEM_MS = 30 * 60 * 1000;
@@ -541,7 +541,7 @@ Confie com moderação. Leicy está de olho. 🛰️`;
 function comandosDoMenu(jogo) {
     if (!jogo) {
         return [
-            '*!infiltrado criar* — abre o lobby da nave',
+            '*!infiltrado criar* — abre o lobby da nave (24h)',
             '*!infiltrado entrar* — embarca no lobby',
             '*!infiltrado sair* — desiste antes do início',
             `*!infiltrado iniciar [1-3]* — começa a viagem (mín. ${MIN_JOGADORES} jogadores)`,
@@ -553,7 +553,8 @@ function comandosDoMenu(jogo) {
             '*!infiltrado entrar* — entra na tripulação',
             '*!infiltrado sair* — sai do lobby',
             '*!infiltrado iniciar [1-3]* — inicia (só quem criou ou admin)',
-            '*!infiltrado status* — vê quem já embarcou'
+            '*!infiltrado status* — vê quem já embarcou',
+            '*!cancelar embarcação* — cancela o lobby (criador/admin)'
         ];
     }
     return [
@@ -1910,7 +1911,7 @@ const infiltradoModulo = async (sock, msg, comando, args, db, salvarDB) => {
             jogo.jogadores[sender] = criarJogadorBase(sender, senderBruto);
             gravarJogo(db, from, jogo, salvarDB);
             return sock.sendMessage(from, {
-                text: `🛰️ *LOBBY DO INFILTRADO ABERTO!*\n\n${nome(sender)} assumiu o comando da nave.\n\n👥 Mínimo: *${MIN_JOGADORES}* · Máximo: *${MAX_JOGADORES}*\n⏳ O lobby expira em *${formatarTempo(DURACAO_LOBBY_MS)}*.\n\nEntre com *!infiltrado entrar*. Quando o grupo estiver completo, quem criou (ou um admin) usa *!infiltrado iniciar 2* para escolher 1 a 3 dias de viagem.`,
+                text: `🛰️ *LOBBY DO INFILTRADO ABERTO!*\n\n${nome(sender)} assumiu o comando da nave.\n\n👥 Mínimo: *${MIN_JOGADORES}* · Máximo: *${MAX_JOGADORES}*\n⏳ O lobby fica aberto por *1 dia* (24h). Pode ser cancelado com *!cancelar embarcação*.\n\nEntre com *!infiltrado entrar*. Quando o grupo estiver completo, quem criou (ou um admin) usa *!infiltrado iniciar 2* para escolher 1 a 3 dias de viagem.`,
                 mentions: [sender]
             }, { quoted: msg });
         }
@@ -1972,6 +1973,21 @@ const infiltradoModulo = async (sock, msg, comando, args, db, salvarDB) => {
                 text: `👋 ${nome(sender)} saiu do lobby. Agora são *${restantes.length}* a bordo.${novoComandante ? `\n👑 Novo comandante do lobby: ${nome(jogo.host)}.` : ''}`,
                 mentions: [sender, jogo.host]
             }, { quoted: msg });
+        }
+
+        if (sub === 'cancelar' || sub === 'cancelarembarcacao' || sub === 'cancelar_embarcacao') {
+            const alvoCancel = normalizar(resto[0] || '');
+            if (sub === 'cancelar' && alvoCancel && !['embarcacao', 'embarcação', 'embarque', 'lobby'].includes(alvoCancel)) {
+                return sock.sendMessage(from, { text: '❌ Use *!cancelar embarcação* para cancelar a formação da tripulação.' }, { quoted: msg });
+            }
+            if (jogo.fase !== 'lobby') {
+                return sock.sendMessage(from, { text: '❌ Só dá para cancelar a *embarcação* enquanto o lobby está aberto. Para encerrar uma partida em andamento, use *!infiltrado encerrar* (criador/admin).' }, { quoted: msg });
+            }
+            const ehComandante = sender === jogo.host || await ehAdmin(sock, from, sender, senderBruto);
+            if (!ehComandante) return sock.sendMessage(from, { text: '❌ Só quem criou o lobby (ou um admin do grupo) pode cancelar a embarcação.' }, { quoted: msg });
+            garantirGrupo(db, from).infiltrado = null;
+            if (typeof salvarDB === 'function') salvarDB(db);
+            return sock.sendMessage(from, { text: '🛑 *Embarcação cancelada.* O lobby do INFILTRADO foi fechado. Use *!infiltrado criar* quando quiser abrir outro.' }, { quoted: msg });
         }
 
         if (sub === 'iniciar') {
