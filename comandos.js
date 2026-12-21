@@ -171,9 +171,14 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
         if (isGroup && sender !== DONO_OFICIAL) {
             const modGrupo = obterModeracaoGrupo(u, from);
 
+            const corpoEhComando = (corpoMensagem || '').trim().startsWith('!');
             if (modGrupo.mutado_ate) {
                 if (Date.now() < modGrupo.mutado_ate) {
                     salvarDB(db);
+                    if (corpoEhComando) {
+                        const mins = Math.ceil((modGrupo.mutado_ate - Date.now()) / 60000);
+                        return sock.sendMessage(from, { text: `🔇 @${sender.split('@')[0]}, você está *mutado* neste grupo por mais ${mins} min.`, mentions: [sender] }, { quoted: msg }).catch(() => {});
+                    }
                     return sock.sendMessage(from, { delete: msg.key }).catch(() => {});
                 }
                 modGrupo.mutado_ate = null;
@@ -182,6 +187,9 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
             if (gConfig.modolento) {
                 if (modGrupo.ultima_mensagem_slow && (Date.now() - modGrupo.ultima_mensagem_slow) < gConfig.modolento * 1000) {
                     salvarDB(db);
+                    if (corpoEhComando) {
+                        return sock.sendMessage(from, { text: `🐢 Modo lento ativo: aguarde ${gConfig.modolento}s entre mensagens.`, }, { quoted: msg }).catch(() => {});
+                    }
                     return sock.sendMessage(from, { delete: msg.key }).catch(() => {});
                 }
                 modGrupo.ultima_mensagem_slow = Date.now();
@@ -375,8 +383,11 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
             return;
         }
 
-        // Ban global (dono) — ignora silenciosamente
+        // Ban global (dono) — para comandos, avisa; para mensagens normais, ignora.
         if (db.usuarios[sender]?.ban_global && sender !== DONO_OFICIAL) {
+            if ((corpoMensagem || '').trim().startsWith('!')) {
+                return sock.sendMessage(from, { text: '🚫 Você está bloqueado(a) de usar o bot. Se acha que foi engano, fale com o dono.' }, { quoted: msg }).catch(() => {});
+            }
             return;
         }
 
@@ -506,6 +517,10 @@ const processarMensagem = async (sock, msg, db, salvarDB, sender) => {
         // Atalho: !cancelar embarcação (fecha o lobby do infiltrado)
         if (comandoUnico === 'cancelar' && ['embarcacao', 'embarcação', 'embarque', 'lobby'].includes(String(argumentos[0] || '').toLowerCase())) {
             return await infiltradoModulo(sock, msg, 'infiltrado', ['cancelar', ...argumentos], db, salvarDB);
+        }
+        // Atalho: !add infiltrado @usuario (adiciona jogador ao lobby sem confirmação)
+        if (comandoUnico === 'add' && ['infiltrado', 'infiltra'].includes(String(argumentos[0] || '').toLowerCase())) {
+            return await infiltradoModulo(sock, msg, 'infiltrado', ['add', ...argumentos.slice(1)], db, salvarDB);
         }
 
         // JOGOS EM GRUPO (v2: forca, jogo da velha, 30 segundos, roleta russa social, enquete,
